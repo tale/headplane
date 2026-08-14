@@ -33,6 +33,7 @@
     "@lezer/highlight": "^1.2.5",
     "@react-router/node": "^8.4.0",
     "@uiw/react-codemirror": "4.25.12",
+    "@xyflow/react": "^12.11.3",
     "arktype": "^2.2.8",
     "cn": "0.5.0",
     "drizzle-orm": "1.0.0-rc.4",
