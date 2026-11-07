@@ -2,7 +2,10 @@ import type { RouteConfigEntry } from "@react-router/dev/routes";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import routes from "~/routes";
+import { loader as machineLoader } from "~/routes/machines/machine";
 import { machineAction } from "~/routes/machines/machine-actions";
+import { loader as machinesLoader } from "~/routes/machines/overview";
+import { nodesResource } from "~/server/headscale/live-store";
 import type { Role } from "~/server/web/roles";
 
 import { createTailnet, type Tailnet } from "../../harness/tailnet";
@@ -90,7 +93,7 @@ describe("route permissions", () => {
     });
     app = await tailnet.headplane();
 
-    for (const role of ["owner", "member", "viewer", "auditor"] as const) {
+    for (const role of ["owner", "member", "viewer", "auditor", "user"] as const) {
       cookies.set(role, (await app.signIn(role)).cookie);
     }
 
@@ -148,7 +151,7 @@ describe("route permissions", () => {
     async ([, entry]) => {
       const readOnly: Role[] = SELF_SERVICE.has(entry.file)
         ? ["member"]
-        : ["member", "viewer", "auditor"];
+        : ["member", "viewer", "auditor", "user"];
 
       expect(statusOf(await callAction(entry)), "signed out").not.toBe(200);
       for (const role of readOnly) {
@@ -172,7 +175,7 @@ describe("route permissions", () => {
         }),
       );
 
-    return { node, act };
+    return { cookie, node, act };
   }
 
   test("a viewer only renames, expires and deletes their own untagged machine", async () => {
@@ -193,6 +196,35 @@ describe("route permissions", () => {
     for (const intent of ["rename", "expire", "delete"]) {
       expect(await act(intent), intent).toBe(403);
     }
+  });
+
+  test("a user only renames, expires and deletes their own untagged machine", async () => {
+    const { act } = await nodeOwner("user", "user-own");
+    for (const intent of ["update_tags", "update_routes", "reassign", "toggle_expiry"]) {
+      expect(await act(intent), intent).toBe(403);
+    }
+
+    expect(await act("rename")).toBe(200);
+    expect(await act("expire")).toBe(200);
+    expect(await act("delete")).toBe(302);
+  });
+
+  test("a user only sees their own untagged machines", async () => {
+    const { cookie, node } = await nodeOwner("user", "user-sees");
+    const tagged = await tailnet.node({ name: "user-sees-tagged", user: "user-sees@" });
+    await app.api.nodes.setTags(tagged.id, ["tag:web"]);
+    await app.ctx.hsLive.refresh(nodesResource, app.api);
+
+    const list = (await app.call(machinesLoader, "/machines", { as: cookie })) as {
+      nodes: { id: string }[];
+    };
+    expect(list.nodes.map((n) => n.id)).toEqual([node.id]);
+
+    const page = (id: string) =>
+      app.call(machineLoader, `/machines/${id}`, { as: cookie, params: { id } });
+    expect(statusOf(await page(node.id))).toBe(200);
+    expect(statusOf(await page(form.node_id))).toBe(404);
+    expect(statusOf(await page(tagged.id))).toBe(404);
   });
 
   test("a member can't manage their own machine", async () => {
