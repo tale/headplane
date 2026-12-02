@@ -110,11 +110,23 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       .map(({ user, error }) => ({ error, user }));
   }
 
+  // Whether a key has expired is decided here, on the server's clock. Headscale
+  // stamps an expired key with its own time, so a browser clock even a second
+  // behind would still list a key it just expired as active.
+  const now = Date.now();
+  const listed = keys.map(({ user, preAuthKeys }) => ({
+    user,
+    preAuthKeys: preAuthKeys.map((key) => ({
+      ...key,
+      expired: new Date(key.expiration).getTime() <= now,
+    })),
+  }));
+
   return {
     access: canGenerateAny || canGenerateOwn,
     currentHeadscaleUserId: isUserPrincipal(principal) ? principal.user.headscaleUserId : undefined,
     currentSubject: isUserPrincipal(principal) ? principal.user.subject : undefined,
-    keys,
+    keys: listed,
     missing,
     selfServiceOnly: !canGenerateAny && canGenerateOwn,
     url: config.headscale.public_url ?? config.headscale.url,
@@ -154,13 +166,12 @@ export default function Page({
 
   const userOptions = [
     ...keys
-      .filter((k): k is { user: User; preAuthKeys: PreAuthKey[] } => k.user !== null)
+      .filter((k): k is (typeof keys)[number] & { user: User } => k.user !== null)
       .map(({ user }) => ({ value: user.id, label: getUserDisplayName(user) })),
     ...(keys.some(({ user }) => user === null) ? [{ value: TAG_ONLY, label: "Tags only" }] : []),
   ];
 
   const filteredKeys = useMemo(() => {
-    const now = new Date();
     return keys
       .filter(({ user }) => {
         if (selectedUser === null) {
@@ -175,8 +186,6 @@ export default function Page({
       })
       .flatMap(({ preAuthKeys }) => preAuthKeys)
       .filter((key) => {
-        const isPastExpiry = new Date(key.expiration) < now;
-
         switch (status) {
           case null:
             return true;
@@ -185,9 +194,9 @@ export default function Page({
           case "reusable":
             return key.reusable;
           case "expired":
-            return isPastExpiry;
+            return key.expired;
           case "active":
-            return !isPastExpiry;
+            return !key.expired;
         }
       })
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));

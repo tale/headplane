@@ -75,6 +75,22 @@ describe("auth key expiry", () => {
   );
 });
 
+// Headscale stamps an expired key with its own clock. The page used to compare
+// that against the browser's clock, so a browser a second behind still listed
+// a key it had just expired as active, with its Expire button.
+test("a key expired a moment ago is listed as expired", async () => {
+  const { cookie } = await app.signIn("admin");
+  await create(cookie, { user_id: alice.id });
+  const [key] = await keysFor(alice);
+  await expire(cookie, { key_id: key.id, user_id: alice.id });
+
+  const data = (await app.call(loader, "/settings/auth-keys", {
+    as: cookie,
+  })) as Awaited<ReturnType<typeof loader>>;
+  const listed = data.keys.flatMap(({ preAuthKeys }) => preAuthKeys).find((k) => k.id === key.id);
+  expect(listed?.expired).toBe(true);
+});
+
 describe("self-service auth keys", () => {
   async function signInAsAlice() {
     const session = await app.signIn("viewer");
