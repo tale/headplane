@@ -753,11 +753,9 @@ export function ReachabilityMap({
       // invisibly. Hiding drops nodes from the ring so the rest re-pack.
       const ringIds = hideOthers ? allIds.filter(isMatch) : allIds;
       const onRing = new Set(ringIds);
-      const { angles, totalUnits } = ringAngles(
-        ringIds,
-        (id) => nodeMeta.get(id)?.groupKey ?? "__other__",
-      );
-      const radius = Math.max(220, totalUnits * 30);
+      const angles = ringAngles(ringIds, (id) => nodeMeta.get(id)?.groupKey ?? "__other__");
+      // Sized by node count, not by the owner gaps: the gaps share this circle.
+      const radius = Math.max(220, ringIds.length * 30);
       // What hiding would remove from THIS view, counted before it is applied
       // so the control still reports a number while active and can be undone.
       // Zero below two chosen, where hiding would strand a lone box.
@@ -1382,7 +1380,9 @@ export function ReachabilityMap({
             ? direction === "all"
               ? "Hover or focus a node to highlight its flows, or click to select"
               : `Hover or focus a node to highlight its ${direction === "in" ? "inbound" : "outbound"} flows, or click to select`
-            : `Hiding ${hiddenCount} unrelated node${hiddenCount === 1 ? "" : "s"} — click the background to show all`}
+            : hiddenCount === 0
+              ? "Click the background to show all"
+              : `Hiding ${hiddenCount} unrelated node${hiddenCount === 1 ? "" : "s"} — click the background to show all`}
         </span>
       </div>
 
@@ -1746,9 +1746,8 @@ function FlowNode({ id, data }: NodeProps<FlowRfNode>) {
   const widthClass =
     kind === "user"
       ? "min-w-[152px] max-w-[224px]"
-      : kind === "internet"
-        ? "min-w-[104px]"
-        : "min-w-[132px] max-w-[216px]";
+      : // No floor: a fixed minimum crowds neighbours on a small ring.
+        "max-w-[216px]";
 
   const firstTag = tags[0];
   const extraTags = tags.length > 1 ? tags.length - 1 : 0;
@@ -2969,7 +2968,7 @@ function FilterPanel({
     <div
       className={cn(
         "pointer-events-auto relative flex flex-col gap-1.5 rounded-lg p-2 text-xs",
-        "border-overlay bg-raised/95 shadow-overlay",
+        "border-overlay bg-raised shadow-overlay",
         size === null ? "w-max min-w-60 max-w-md" : undefined,
       )}
       onClick={(event) => event.stopPropagation()}
@@ -3499,8 +3498,8 @@ function buildEdge(edge: AclEdge, state: FocusEdgeStyle): FlowRfEdge {
 }
 
 /** Inserts a small angular gap at owner/group boundaries so related nodes cluster on the ring. */
-function ringAngles(ids: string[], groupKeyOf: (id: string) => string) {
-  if (ids.length === 0) return { angles: [] as number[], totalUnits: 0 };
+function ringAngles(ids: string[], groupKeyOf: (id: string) => string): number[] {
+  if (ids.length === 0) return [];
   const groups = ids.map(groupKeyOf);
   const distinct = new Set(groups).size;
   const gap = distinct > 1 ? 0.5 : 0;
@@ -3512,8 +3511,8 @@ function ringAngles(ids: string[], groupKeyOf: (id: string) => string) {
     cursor += 1;
   }
   if (distinct > 1 && groups[0] !== groups[groups.length - 1]) cursor += gap;
-  const angles = offsets.map((offset) => (offset / cursor) * 2 * Math.PI - Math.PI / 2);
-  return { angles, totalUnits: cursor };
+  // -90° so the first node sits at the top of the circle.
+  return offsets.map((offset) => (offset / cursor) * 2 * Math.PI - Math.PI / 2);
 }
 
 function nodeAriaLabel(
@@ -3600,48 +3599,17 @@ function MapLegend({ userView }: { userView: boolean }) {
         )}
         role="region"
       >
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-muted font-medium">Legend</span>
-          <button
-            aria-expanded={open}
-            aria-label={open ? "Collapse legend" : "Expand legend"}
-            className="focus-ring text-muted hover:bg-hover hover:text-fg -mr-1 inline-flex items-center rounded-sm p-0.5"
-            onClick={() => setOpen((current) => !current)}
-            type="button"
-          >
-            {open ? (
-              <ChevronDown aria-hidden="true" className="size-3.5" />
-            ) : (
-              <ChevronUp aria-hidden="true" className="size-3.5" />
-            )}
-          </button>
-        </div>
-
         {open ? (
-          <div className="mt-1.5 flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+          // Two rows only: the fit padding below the graph reserves no more.
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-x-3">
               <LegendFlowItem colour={ACCENT.out} head="closed" label="Can reach" />
               <LegendFlowItem colour={ACCENT.in} head="hollow" label="Reached by" />
               <LegendFlowItem colour={ACCENT.both} head="dual" label="Both ways" />
               <LegendFlowItem colour={ACCENT.selected} head="closed" label="Selected" />
             </div>
 
-            {userView ? (
-              <div className="border-line text-muted flex items-center gap-2 border-t pt-1.5">
-                <svg aria-hidden="true" className="h-3 w-7 shrink-0" viewBox="0 0 28 12">
-                  <line stroke={ACCENT.idle} strokeWidth="1.25" x1="1" x2="11" y1="6" y2="6" />
-                  <line stroke={ACCENT.idle} strokeWidth="3" x1="15" x2="27" y1="6" y2="6" />
-                </svg>
-                <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                  <span className="border-line-strong bg-surface text-fg rounded-sm border px-1 py-px font-mono text-[10px] leading-none">
-                    3
-                  </span>
-                  Aggregated flows
-                </span>
-              </div>
-            ) : null}
-
-            <div className="border-line text-muted flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-1.5">
+            <div className="text-muted flex items-center gap-x-3">
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                 <span className="border-line-strong bg-surface inline-block h-2.5 w-3.5 rounded-[3px] border" />
                 Device
@@ -3662,9 +3630,36 @@ function MapLegend({ userView }: { userView: boolean }) {
                 <span className="border-line-strong bg-subtle inline-block h-2.5 w-3.5 rounded-full border border-dashed" />
                 Internet / subnet
               </span>
+              {userView ? (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <span className="border-line-strong bg-surface text-fg rounded-sm border px-1 py-px font-mono text-[10px] leading-none">
+                    3
+                  </span>
+                  flows
+                </span>
+              ) : null}
+              <button
+                aria-expanded
+                aria-label="Collapse legend"
+                className="focus-ring hover:bg-hover hover:text-fg -mr-1 ml-auto inline-flex items-center rounded-sm p-0.5"
+                onClick={() => setOpen(false)}
+                type="button"
+              >
+                <ChevronDown aria-hidden="true" className="size-3.5" />
+              </button>
             </div>
           </div>
-        ) : null}
+        ) : (
+          <button
+            aria-expanded={false}
+            className="focus-ring text-muted hover:text-fg inline-flex items-center gap-1 rounded-sm"
+            onClick={() => setOpen(true)}
+            type="button"
+          >
+            Legend
+            <ChevronUp aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
       </div>
     </Panel>
   );
