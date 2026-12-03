@@ -27,6 +27,8 @@ const PUBLIC = new Set([
   "routes/auth/oidc-callback.ts",
   "routes/auth/link.tsx",
   "routes/home.tsx",
+  // Shows and edits only the caller's own Headscale user, see profile.test.ts.
+  "routes/profile.tsx",
 ]);
 
 // Members get only access flags or change notifications from these.
