@@ -88,10 +88,9 @@ export function headscaleErrorMessage(error: unknown): string | undefined {
   }
 
   const { data, rawData, statusCode } = error.data;
-  const message =
-    data != null && typeof data.message === "string" && data.message.length > 0
-      ? data.message
-      : rawData;
+  // The v1 API answers with `message`, the v0 API with problem+json `detail`.
+  const text = data?.message ?? data?.detail;
+  const message = typeof text === "string" && text.length > 0 ? text : rawData;
 
   if (message.length === 0) {
     return `Headscale rejected the change (${statusCode}).`;
