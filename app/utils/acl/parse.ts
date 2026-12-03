@@ -41,7 +41,7 @@ export function parsePolicy(policyText: string): ParseResult {
       index,
       action: "accept",
       src: r.src,
-      dst: r.dst.map((d) => parseDst(d, warnings, index)),
+      dst: r.dst.flatMap((d) => parseDst(d, warnings, index) ?? []),
       proto: r.proto,
     });
   });
@@ -89,16 +89,23 @@ export function parseGrantIp(spec: string): { proto?: Protocol; ports: PortRange
   return { proto: proto === "*" ? undefined : proto, ports: parsePorts(ports) };
 }
 
-/** Split one dst token into alias + ports, on the last colon (aliases and IPv6 carry colons). */
-export function parseDst(raw: string, warnings?: AclWarning[], ruleIndex?: number): DstEntry {
+/**
+ * Split one dst token into alias + ports, on the last colon (aliases and IPv6
+ * carry colons). Null when Headscale would reject it: never widened to all ports.
+ */
+export function parseDst(
+  raw: string,
+  warnings?: AclWarning[],
+  ruleIndex?: number,
+): DstEntry | null {
   if (!hasPortSpec(raw)) {
     warnings?.push({
-      message: `dst "${raw}"${ruleIndex != null ? ` in acls[${ruleIndex}]` : ""} has no valid port spec; defaulting to *`,
+      message: `dst "${raw}"${ruleIndex != null ? ` in acls[${ruleIndex}]` : ""} has no valid port spec; skipped`,
       section: ruleIndex != null ? "acls" : undefined,
       ruleIndex,
       token: raw,
     });
-    return { alias: raw, ports: [FULL_RANGE], raw };
+    return null;
   }
   const idx = raw.lastIndexOf(":");
   return { alias: raw.slice(0, idx), ports: parsePorts(raw.slice(idx + 1)), raw };

@@ -97,17 +97,15 @@ describe("ACL evaluator", () => {
     });
 
     test("dst splits on the LAST colon that yields a valid port spec", () => {
-      expect(parseDst("tag:web:22").alias).toBe("tag:web");
-      expect(parseDst("autogroup:internet:*").alias).toBe("autogroup:internet");
+      expect(parseDst("tag:web:22")?.alias).toBe("tag:web");
+      expect(parseDst("autogroup:internet:*")?.alias).toBe("autogroup:internet");
       // IPv6 is colon-dense; first-colon splitting would corrupt it.
-      expect(parseDst("fd7a:115c:a1e0::1:80").alias).toBe("fd7a:115c:a1e0::1");
+      expect(parseDst("fd7a:115c:a1e0::1:80")?.alias).toBe("fd7a:115c:a1e0::1");
     });
 
-    test("a dst with no valid port spec defaults to all ports, with a warning", () => {
+    test("a dst with no valid port spec draws no flow, with a warning", () => {
       const warnings: AclWarning[] = [];
-      const dst = parseDst("tag:web", warnings, 3);
-      expect(dst.alias).toBe("tag:web");
-      expect(dst.ports).toEqual([{ start: 0, end: 65535 }]);
+      expect(parseDst("tag:web", warnings, 3)).toBeNull();
       expect(warnings[0].message).toMatch(/acls\[3\]/);
       expect(warnings[0].ruleIndex).toBe(3);
     });
