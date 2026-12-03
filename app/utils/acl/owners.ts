@@ -35,6 +35,8 @@ export interface UserView {
   evaluation: AclEvaluation;
   /** User node id -> the devices folded into it. */
   members: Map<NodeId, NodeId[]>;
+  /** Aggregated edge id (`src->dst`) -> underlying device-pair flow count. */
+  flowCounts: Map<string, number>;
 }
 
 /**
@@ -74,14 +76,19 @@ export function aggregateByUser(
   }
 
   const lift = (id: NodeId) => groupOf.get(id) ?? id;
-  const merged = new Map<string, { edge: AclEdge; seen: Set<string> }>();
+  const merged = new Map<string, { edge: AclEdge; seen: Set<string>; count: number }>();
   for (const edge of evaluation.edges) {
     const src = lift(edge.src);
     const dst = lift(edge.dst);
     if (src === dst) continue;
 
-    const key = `${src} ${dst}`;
-    const entry = merged.get(key) ?? { edge: { src, dst, rules: [] }, seen: new Set<string>() };
+    const key = `${src}->${dst}`;
+    const entry = merged.get(key) ?? {
+      edge: { src, dst, rules: [] },
+      seen: new Set<string>(),
+      count: 0,
+    };
+    entry.count += 1;
     merged.set(key, entry);
     for (const rule of edge.rules) {
       const ruleKey = JSON.stringify(rule);
@@ -92,6 +99,7 @@ export function aggregateByUser(
   }
 
   const edges = [...merged.values()].map(({ edge }) => edge);
+  const flowCounts = new Map([...merged.entries()].map(([key, { count }]) => [key, count]));
   const liftAll = (ids: NodeId[]) => [...new Set(ids.map(lift))];
 
   return {
@@ -100,6 +108,7 @@ export function aggregateByUser(
       ...sortByOwner(devices),
     ],
     members,
+    flowCounts,
     evaluation: {
       ...evaluation,
       edges,

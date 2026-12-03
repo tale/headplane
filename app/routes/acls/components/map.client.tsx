@@ -2,13 +2,13 @@ import {
   Background,
   BaseEdge,
   Controls,
+  EdgeLabelRenderer,
   type Edge,
   type EdgeProps,
   getBezierPath,
   getStraightPath,
   Handle,
   type InternalNode,
-  MarkerType,
   type Node,
   type NodeProps,
   Panel,
@@ -22,15 +22,23 @@ import {
 
 import "@xyflow/react/dist/style.css";
 import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   CircleAlert,
   Eye,
   EyeOff,
   Focus,
   FunnelX,
+  Globe,
   ListFilter,
+  Monitor,
+  Network,
   Search,
+  Tag,
   ToggleLeft,
   ToggleRight,
+  User,
   X,
 } from "lucide-react";
 import {
@@ -71,25 +79,41 @@ interface ReachabilityMapProps {
   unsaved?: boolean;
 }
 
-// Accent colours chosen to read on both the light and dark themes, rather than
-// tied to the mist palette (which flips between them).
+// CSS tokens from app/tokens.css so light/dark flips need no JS recomputation.
 const ACCENT = {
-  selected: "#6366f1", // indigo — the node you clicked
-  out: "#10b981", // emerald — it can reach these
-  in: "#f59e0b", // amber — these can reach it
-  both: "#d946ef", // magenta — traffic flows both ways (kept clear of indigo)
-  idle: "#94a3b8", // slate — no selection
+  selected: "var(--hp-accent)",
+  out: "var(--hp-ok)",
+  in: "var(--hp-warn)",
+  both: "var(--hp-flow-both)",
+  idle: "var(--hp-flow-idle)",
 } as const;
 
 type Role = keyof typeof ACCENT;
+type EdgeDirectionRole = "out" | "in" | "both" | "idle";
+type NodeKind = "device" | "tagged" | "user" | "internet" | "subnet";
 type Direction = "all" | "in" | "out";
 
-/**
- * How far a filtered-out thing recedes. Shared by nodes and the lines running
- * to them: a full-strength line into a greyed node reads as a live flow to a
- * machine that is not there.
- */
-const DIMMED_OPACITY = 0.2;
+const DIMMED_EDGE_OPACITY = 0.22;
+
+const MARKER_ID = {
+  out: "hp-arrow-out",
+  in: "hp-arrow-in",
+  both: "hp-arrow-both",
+  selected: "hp-arrow-selected",
+  selectedOpen: "hp-arrow-selected-open",
+  idle: "hp-arrow-idle",
+} as const;
+
+const DIRECTION_ACTIVE_CLASS = {
+  all: "border-line-strong bg-subtle text-fg",
+  in: "border-warn bg-warn-subtle text-fg",
+  out: "border-ok bg-ok-subtle text-fg",
+} as const;
+
+const DIRECTION_DOT_CLASS = {
+  in: "bg-warn",
+  out: "bg-ok",
+} as const;
 
 /** Stable identity, so passing "no filter" is not a new object every render. */
 const EMPTY_SET = new Set<string>();
@@ -126,32 +150,31 @@ const FIT_PADDING = (() => {
   } as const;
 })();
 
-/**
- * A two-way pair is drawn as two real edges rather than one line wearing two
- * decorative dash streams: each leg then has its own arrowhead, its own
- * animation direction, and — the point — its own hit area, so the two can be
- * clicked apart. Each steps this far off the centre line, in flow units.
- */
-const LANE_SPREAD = 5;
-
-/**
- * React Flow gives every edge an invisible band for clicking, 20 units wide by
- * default. Two lanes 10 units apart would have almost entirely overlapping
- * bands, so a click would land on whichever edge rendered last rather than the
- * one aimed at. Narrowing it to match the separation keeps them distinct.
- */
-const LANE_INTERACTION = 10;
+// Wider lane separation so fixed 9px arrowheads keep clean daylight between opposite legs.
+const LANE_SPREAD = 6;
+const LANE_INTERACTION = 12;
 
 /** Layout positions are node centres; see the `nodeOrigin` prop for why. */
 const NODE_ORIGIN: [number, number] = [0.5, 0.5];
 
-/**
- * How far the dash streams stop short of each end, so a dash ends where the
- * arrow begins. React Flow's ArrowClosed reaches back 5 viewBox units of a
- * `-10 -10 20 20` box at markerWidth 12.5, scaled again by the stroke width.
- */
-function arrowLength(strokeWidth: number): number {
-  return 5 * (12.5 / 20) * strokeWidth;
+/** Fixed arrowhead length in userSpaceOnUse pixels (matches FlowMarkers). */
+const ARROW_LENGTH = 9;
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReduced(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  return reduced;
 }
 
 /**
@@ -292,13 +315,53 @@ export function ReachabilityMap({
   const [searchParams, setSearchParams] = useSearchParams();
   const userView = searchParams.get(PARAM.view) === "users";
   // Everything below works on whichever graph is shown: devices, or users.
-  const { nodes, evaluation, members } = useMemo(
+  const { nodes, evaluation, members, flowCounts } = useMemo(
     () =>
       userView
         ? aggregateByUser(fullEvaluation, machines, users)
-        : { nodes: sortByOwner(machines), evaluation: fullEvaluation, members: null },
+        : {
+            nodes: sortByOwner(machines),
+            evaluation: fullEvaluation,
+            members: null,
+            flowCounts: null,
+          },
     [userView, fullEvaluation, machines, users],
   );
+
+  const nodeMeta = useMemo(() => {
+    const map = new Map<string, NodeVisualMeta>();
+    for (const node of nodes) {
+      if (isUserNodeId(node.id)) {
+        map.set(node.id, {
+          kind: "user",
+          deviceCount: members?.get(node.id)?.length ?? 0,
+          groupKey: "__user__",
+        });
+      } else if (node.tags.length > 0) {
+        const sortedTags = [...node.tags].sort();
+        map.set(node.id, {
+          kind: "tagged",
+          tags: sortedTags,
+          groupKey: `tag:${sortedTags.join(",")}`,
+        });
+      } else {
+        map.set(node.id, {
+          kind: "device",
+          owner: node.user,
+          groupKey: `user:${node.user ?? ""}`,
+        });
+      }
+    }
+    map.set(INTERNET, { kind: "internet", groupKey: "__pseudo__" });
+    for (const subnet of evaluation.subnets) {
+      map.set(subnet.id, {
+        kind: "subnet",
+        unrouted: subnet.routers.length === 0,
+        groupKey: "__pseudo__",
+      });
+    }
+    return map;
+  }, [nodes, members, evaluation.subnets]);
 
   const details = useMemo(() => {
     const map = new Map<string, string>();
@@ -325,6 +388,7 @@ export function ReachabilityMap({
   const flowRef = useRef<ReactFlowInstance<Node, Edge> | null>(null);
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const colorMode = useColorMode();
+  const reducedMotion = usePrefersReducedMotion();
   // Re-measured when the chrome above the map changes size: the unsaved banner
   // and the warnings block are the two things that move it.
   const mapHeight = useAvailableHeight(layoutRef, [unsaved, evaluation.warnings.length]);
@@ -650,7 +714,6 @@ export function ReachabilityMap({
 
     // --- Overview: everything on a ring ---------------------------------
     if (selectedNode === null) {
-      const radius = Math.max(220, allIds.length * 30);
       // With nothing selected, the hovered node is the reference point that
       // the direction filter measures from.
       const hoverOut = hovered === null ? [] : (evaluation.reachOut.get(hovered) ?? []);
@@ -690,6 +753,11 @@ export function ReachabilityMap({
       // invisibly. Hiding drops nodes from the ring so the rest re-pack.
       const ringIds = hideOthers ? allIds.filter(isMatch) : allIds;
       const onRing = new Set(ringIds);
+      const { angles, totalUnits } = ringAngles(
+        ringIds,
+        (id) => nodeMeta.get(id)?.groupKey ?? "__other__",
+      );
+      const radius = Math.max(220, totalUnits * 30);
       // What hiding would remove from THIS view, counted before it is applied
       // so the control still reports a number while active and can be undone.
       // Zero below two chosen, where hiding would strand a lone box.
@@ -806,54 +874,50 @@ export function ReachabilityMap({
           // emphasising would still take a colour and read as a faint stray.
           const touchesRef =
             lit && colourRef !== null && (edge.src === colourRef || edge.dst === colourRef);
-          const roleColour =
-            !touchesRef || muted || selected
-              ? undefined
+          const directionRole: EdgeDirectionRole =
+            !touchesRef || muted
+              ? "idle"
               : drawnKeys.has(`${edge.dst}->${edge.src}`)
-                ? ACCENT.both
+                ? "both"
                 : edge.src === colourRef
-                  ? ACCENT.out
-                  : ACCENT.in;
+                  ? "out"
+                  : "in";
+          const multiplicity = flowCounts?.get(edgeId(edge)) ?? 1;
 
           return overviewEdge(edge, {
             alwaysAnimate: animateAll,
-            // Always: each line is one directed leg, so a line without a
-            // head would be ambiguous. Showing them only on emphasis made
-            // sense when a line was a collapsed undirected pair.
-            arrowEnd: true,
-            colour: roleColour,
-            // Greyed lines answer the cursor too: hovering a greyed node has
-            // to show which lines it would bring in, or the highlight stops
-            // exactly where the interesting part starts.
+            ariaLabel: edgeAriaLabel(edge, labels, multiplicity, false),
+            badge: multiplicity > 1 ? String(multiplicity) : undefined,
+            directionRole,
             hovered: underCursor,
             idle: hovered === null,
-            lit,
-            muted,
             lane: (legsPerPair.get(pairKey(edge.src, edge.dst)) ?? 1) > 1 ? LANE_SPREAD : 0,
+            lit,
+            multiplicity,
+            muted,
             otherHovered: hoveredEdge !== null && !underCursor,
+            reducedMotion,
             selected,
             someSelected: selectedId !== null,
+            userView,
           });
         }),
         rfNodes: ringIds.map((id, i) => {
-          // -90° so the first node sits at the top of the circle.
-          const angle = (i / ringIds.length) * 2 * Math.PI - Math.PI / 2;
+          const angle = angles[i];
           const related = hovered === null || id === hovered || (neighbours?.has(id) ?? false);
           const onSelectedFlow = selectedEnds?.has(id) ?? false;
           const preview = (previewIds?.has(id) ?? false) || hoverEnds.has(id);
           return buildNode(
             id,
             labels,
-            // A chosen machine keeps the accent for as long as it is chosen.
-            // Its peers stay neutral: they are in scope, not picked.
             chosen.has(id) || id === hovered || onSelectedFlow || preview ? "selected" : "idle",
             { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius },
             {
-              // A selected flow narrows the view to its two ends, the same way
-              // it does in the focused view. A previewed end always wins.
+              ariaLabel: nodeAriaLabel(id, labels, nodeMeta.get(id), evaluation),
               dim:
                 !preview && (!related || !inView(id) || (selectedEnds !== null && !onSelectedFlow)),
-              detail: details.get(id),
+              hovered: hovered === id,
+              meta: nodeMeta.get(id),
               onInspect: inspect,
               selectable: !suspended,
             },
@@ -866,17 +930,24 @@ export function ReachabilityMap({
     const reachOut = new Set(evaluation.reachOut.get(selectedNode) ?? []);
     const reachIn = new Set(evaluation.reachIn.get(selectedNode) ?? []);
 
+    // Keep each owner's peers adjacent in focus columns, matching ring order.
+    const orderIndex = new Map(allIds.map((id, index) => [id, index]));
+    const byOrder = (a: string, b: string) =>
+      (orderIndex.get(a) ?? Number.MAX_SAFE_INTEGER) -
+      (orderIndex.get(b) ?? Number.MAX_SAFE_INTEGER);
+
     // In a filtered view each lane owns its bidirectional peers outright; in
     // the combined view they sit on the right so an all-to-all policy does not
     // pile every node into a single column.
     const inLane = (ids: string[]) => (hideOthers ? ids.filter(isMatch) : ids);
-    const rawRight = direction === "in" ? [] : [...reachOut];
-    const rawLeft =
+    const rawRight = (direction === "in" ? [] : [...reachOut]).sort(byOrder);
+    const rawLeft = (
       direction === "out"
         ? []
         : direction === "in"
           ? [...reachIn]
-          : [...reachIn].filter((id) => !reachOut.has(id));
+          : [...reachIn].filter((id) => !reachOut.has(id))
+    ).sort(byOrder);
     const rightLane = inLane(rawRight);
     const leftLane = inLane(rawLeft);
 
@@ -914,8 +985,9 @@ export function ReachabilityMap({
             y: (i - (ids.length - 1) / 2) * ROW_GAP,
           },
           {
-            detail: details.get(id),
+            ariaLabel: nodeAriaLabel(id, labels, nodeMeta.get(id), evaluation),
             dim: !preview && (dimmed(id) || !isMatch(id)),
+            meta: nodeMeta.get(id),
             onInspect: inspect,
             selectable: !suspended,
           },
@@ -934,13 +1006,23 @@ export function ReachabilityMap({
     // drawn as its own edge would leave the peer's right face and wrap all the
     // way back. One line with a head at each end avoids that; the overview,
     // which picks nearest border points, uses real per-leg lanes instead.
-    const focusPairs = new Map<string, { edge: AclEdge; outbound: boolean; inbound: boolean }>();
+    const focusPairs = new Map<
+      string,
+      { edge: AclEdge; outbound: boolean; inbound: boolean; outCount: number; inCount: number }
+    >();
     for (const edge of focusEdges) {
       const key = pairKey(edge.src, edge.dst);
       const outbound = edge.src === selectedNode;
+      const count = flowCounts?.get(edgeId(edge)) ?? 1;
       const existing = focusPairs.get(key);
       if (!existing) {
-        focusPairs.set(key, { edge, outbound, inbound: !outbound });
+        focusPairs.set(key, {
+          edge,
+          outbound,
+          inbound: !outbound,
+          outCount: outbound ? count : 0,
+          inCount: outbound ? 0 : count,
+        });
         continue;
       }
       // Prefer the outbound leg as the one drawn, so the line runs into a
@@ -948,8 +1030,10 @@ export function ReachabilityMap({
       if (outbound) {
         existing.edge = edge;
         existing.outbound = true;
+        existing.outCount = count;
       } else {
         existing.inbound = true;
+        existing.inCount = count;
       }
     }
 
@@ -970,52 +1054,46 @@ export function ReachabilityMap({
           "selected",
           { x: 0, y: 0 },
           {
-            detail: details.get(selectedNode),
+            ariaLabel: nodeAriaLabel(selectedNode, labels, nodeMeta.get(selectedNode), evaluation),
             dim: dimmed(selectedNode),
             interactive: false,
+            meta: nodeMeta.get(selectedNode),
           },
         ),
         ...laneNodes(leftLane, -COLUMN_GAP),
         ...laneNodes(rightLane, COLUMN_GAP),
       ],
-      rfEdges: [...focusPairs.values()].map(({ edge, outbound, inbound }) => {
+      rfEdges: [...focusPairs.values()].map(({ edge, outbound, inbound, outCount, inCount }) => {
         const both = outbound && inbound;
         const isSelected = selectedId === edgeId(edge);
         const isHovered = hoveredEdge === edgeId(edge);
-        // The peer at the far end is filtered out, so this line recedes to
-        // match it. Only reachable without "hide all others": that drops the
-        // node from the lane and takes its line with it.
         const isMuted = !isMatch(edge.src) || !isMatch(edge.dst);
+        const directionRole: EdgeDirectionRole = both ? "both" : outbound ? "out" : "in";
+        const multiplicity = Math.max(outCount, inCount, 1);
+        const badge = both
+          ? outCount > 1 || inCount > 1
+            ? outCount === inCount
+              ? String(outCount)
+              : `${outCount}/${inCount}`
+            : undefined
+          : multiplicity > 1
+            ? String(multiplicity)
+            : undefined;
 
         return buildEdge(edge, {
-          muted: isMuted,
-          colour: isSelected
-            ? ACCENT.selected
-            : both
-              ? ACCENT.both
-              : outbound
-                ? ACCENT.out
-                : ACCENT.in,
-          // Same switch as the overview: the panel is on screen in this view
-          // too, so a tick that did nothing here would read as broken.
-          animated: animateAll || isSelected || isHovered,
-          // Unselected flows fade well back once one is picked, so the chosen
-          // conversation reads on its own. Hovering lifts a flow back out of
-          // that fade — including out of a selection's shadow — and pushes the
-          // rest down, so the line under the cursor is unambiguous.
-          opacity: isSelected
-            ? 1
-            : isHovered
-              ? 0.95
-              : litEnds !== null
-                ? 0.08
-                : hoveredEdge !== null
-                  ? 0.12
-                  : 0.75,
-          strokeWidth: isSelected ? 3 : isHovered ? 2.5 : 1.5,
-          arrowEnd: true,
-          arrowStart: both,
+          alwaysAnimate: animateAll,
+          ariaLabel: edgeAriaLabel(edge, labels, multiplicity, both),
+          badge,
+          directionRole,
           dual: both,
+          hovered: isHovered,
+          multiplicity,
+          muted: isMuted,
+          otherHovered: hoveredEdge !== null && !isHovered,
+          reducedMotion,
+          selected: isSelected,
+          someSelected: litEnds !== null,
+          userView,
         });
       }),
     };
@@ -1023,21 +1101,17 @@ export function ReachabilityMap({
     nodes,
     evaluation,
     labels,
-    details,
+    nodeMeta,
+    flowCounts,
+    userView,
+    reducedMotion,
     selectedNode,
     selectedEdge,
     direction,
     hovered,
     hoveredEdge,
-    // Without these the map read the filter but never recomputed when it
-    // changed: the panel and the URL updated, and nothing moved. `chosen` is
-    // reachable through `litSet` today, but only while the filter is active —
-    // listing it directly keeps that from mattering.
     litSet,
     filterActive,
-    // Reachable through `filterActive` for every state that can actually be
-    // toggled, but listed anyway: the last time this memo read something the
-    // deps only implied, the panel and the URL updated and the map did not.
     suspended,
     chosen,
     hideOthers,
@@ -1054,15 +1128,73 @@ export function ReachabilityMap({
    * lit too and treating a click on one as "remove" inverts the gesture.
    */
   const clickNode = (id: string) => {
-    // Clicking what you are already inspecting does nothing; the background
-    // click and Escape are how you leave.
     if (id === selectedNode) return;
-    // Suspending freezes the selection. The map ignores the filter entirely in
-    // that state, so a click rewrote the URL while nothing on screen moved —
-    // no greying to gain or lose, no lines to change. The picker's checkboxes
-    // stay live because ticking one is its own feedback; a node click has none.
     if (suspended) return;
     toggleChosen(id);
+  };
+
+  const activateEdge = (id: string) => {
+    const flow = edgesById.get(id);
+    if (!flow) {
+      selectEdge(null);
+      return;
+    }
+    if (!isMatch(flow.src) || !isMatch(flow.dst)) {
+      toggleMany([flow.src, flow.dst], true);
+      return;
+    }
+    selectEdge(id);
+  };
+
+  // Delegate focus/keyboard from React Flow's own node/edge wrappers so
+  // tabbing highlights flows and Enter/Space/i work without a mouse.
+  const onCanvasFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    const nodeEl = target.closest(".react-flow__node[data-id]");
+    const nodeId = nodeEl?.getAttribute("data-id");
+    if (nodeId) {
+      if (selectedNode === null) setHovered(nodeId);
+      return;
+    }
+    const edgeEl = target.closest(".react-flow__edge[data-id]");
+    const id = edgeEl?.getAttribute("data-id");
+    if (id) setHoveredEdge(id);
+  };
+
+  const onCanvasBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    const related = event.relatedTarget as Element | null;
+    const nodeEl = target.closest(".react-flow__node[data-id]");
+    if (nodeEl && related?.closest(".react-flow__node[data-id]") !== nodeEl) {
+      if (selectedNode === null) setHovered(null);
+    }
+    const edgeEl = target.closest(".react-flow__edge[data-id]");
+    if (edgeEl && related?.closest(".react-flow__edge[data-id]") !== edgeEl) {
+      setHoveredEdge(null);
+    }
+  };
+
+  const onCanvasKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (target.matches(".react-flow__node[data-id]")) {
+      const id = target.getAttribute("data-id");
+      if (!id) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        clickNode(id);
+      } else if ((event.key === "i" || event.key === "I") && id !== selectedNode) {
+        event.preventDefault();
+        inspect(id);
+      }
+      return;
+    }
+    if (target.matches(".react-flow__edge[data-id]")) {
+      const id = target.getAttribute("data-id");
+      if (id && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        activateEdge(id);
+      }
+    }
   };
 
   // The other half of the same rule: a selection can survive into a view that
@@ -1184,7 +1316,7 @@ export function ReachabilityMap({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4 p-4">
       {/*
         Said plainly, because a map that silently showed neither the saved
         policy nor the draft would be worse than either.
@@ -1196,16 +1328,16 @@ export function ReachabilityMap({
         </p>
       ) : undefined}
 
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <div aria-label="Show" className="mr-2 flex items-center gap-1" role="group">
           {(["devices", "users"] as const).map((value) => (
             <button
               aria-pressed={userView === (value === "users")}
               className={cn(
-                "rounded-md border px-2.5 py-1 text-xs transition-colors",
+                "focus-ring rounded-md border px-2.5 py-1 text-xs transition-colors",
                 userView === (value === "users")
-                  ? "border-line-strong bg-subtle font-medium"
-                  : "text-muted hover:bg-hover border-transparent",
+                  ? "border-line-strong bg-subtle font-medium text-fg"
+                  : "border-transparent text-muted hover:bg-hover hover:text-fg",
               )}
               key={value}
               onClick={() => setView(value)}
@@ -1215,43 +1347,41 @@ export function ReachabilityMap({
             </button>
           ))}
         </div>
-        {(["all", "in", "out"] as const).map((value) => {
-          // "in" and "out" are ACCENT keys, so an active direction wears the
-          // same colour the legend gives its flows. "All flows" has no legend
-          // entry of its own — it is the absence of a direction, not a third
-          // one — so it keeps the neutral active styling.
-          const accent = value === "all" ? undefined : ACCENT[value];
-          const active = direction === value;
-
-          return (
-            <button
-              className={cn(
-                "rounded-md border px-2.5 py-1 text-xs transition-colors",
-                active
-                  ? cn("font-medium", accent ? undefined : "border-line-strong bg-subtle")
-                  : "border-transparent text-muted hover:bg-hover",
-              )}
-              key={value}
-              onClick={() => {
-                setLastFlow(value);
-                focusOn(selectedNode, value);
-              }}
-              style={
-                active && accent
-                  ? { borderColor: accent, color: accent, background: `${accent}1a` }
-                  : undefined
-              }
-              type="button"
-            >
-              {value === "all" ? "All flows" : value === "in" ? "Inbound" : "Outbound"}
-            </button>
-          );
-        })}
+        <div aria-label="Flow direction" className="flex items-center gap-1" role="group">
+          {(["all", "in", "out"] as const).map((value) => {
+            const active = direction === value;
+            return (
+              <button
+                aria-pressed={active}
+                className={cn(
+                  "focus-ring inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors",
+                  active
+                    ? cn("font-medium", DIRECTION_ACTIVE_CLASS[value])
+                    : "border-transparent text-muted hover:bg-hover hover:text-fg",
+                )}
+                key={value}
+                onClick={() => {
+                  setLastFlow(value);
+                  focusOn(selectedNode, value);
+                }}
+                type="button"
+              >
+                {value !== "all" ? (
+                  <span
+                    aria-hidden="true"
+                    className={cn("size-2 rounded-full", DIRECTION_DOT_CLASS[value])}
+                  />
+                ) : null}
+                {value === "all" ? "All flows" : value === "in" ? "Inbound" : "Outbound"}
+              </button>
+            );
+          })}
+        </div>
         <span className="text-muted ml-2 text-xs">
           {selectedNode === null
             ? direction === "all"
-              ? "Hover a node to highlight its flows, or click to focus on it"
-              : `Hover a node to highlight its ${direction === "in" ? "inbound" : "outbound"} flows, or click to focus on it`
+              ? "Hover or focus a node to highlight its flows, or click to select"
+              : `Hover or focus a node to highlight its ${direction === "in" ? "inbound" : "outbound"} flows, or click to select`
             : `Hiding ${hiddenCount} unrelated node${hiddenCount === 1 ? "" : "s"} — click the background to show all`}
         </span>
       </div>
@@ -1259,22 +1389,20 @@ export function ReachabilityMap({
       <div className="flex flex-col gap-3 lg:flex-row" ref={layoutRef}>
         <div
           className="border-line flex-1 overflow-hidden rounded-md border"
+          onBlur={onCanvasBlur}
+          onFocus={onCanvasFocus}
+          onKeyDown={onCanvasKeyDown}
           style={{ height: mapHeight ?? MAP_HEIGHT }}
         >
           <ReactFlow
+            className="hp-flow"
             colorMode={colorMode}
             edges={rfEdges}
             edgeTypes={edgeTypes}
             fitView
-            // The initial fit must reserve the same corners as the refits.
             fitViewOptions={{ padding: FIT_PADDING }}
             nodes={rfNodes}
             nodesConnectable={false}
-            // Positions address node CENTRES, not top-left corners. Otherwise
-            // two boxes of different widths sit on the same layout point with
-            // their centres offset, and the line joining those centres tilts —
-            // most visible with two nodes on the ring, where a line that ought
-            // to be dead straight leans by half the width difference.
             nodeOrigin={NODE_ORIGIN}
             nodeTypes={nodeTypes}
             onEdgesChange={onEdgesChange}
@@ -1282,52 +1410,24 @@ export function ReachabilityMap({
               flowRef.current = instance;
             }}
             onNodesChange={onNodesChange}
-            // Greyed nodes and lines are live now: grey means "outside the
-            // filter", and clicking is how you bring something into it, so
-            // refusing the hover would hide the only affordance saying so.
             onNodeMouseEnter={(_, node) => {
               if (selectedNode === null) setHovered(node.id);
             }}
             onNodeMouseLeave={() => {
               if (selectedNode === null) setHovered(null);
             }}
-            onEdgeClick={(_, edge) => {
-              const flow = edgesById.get(edge.id);
-              if (!flow) {
-                selectEdge(null);
-                return;
-              }
-              // A greyed line's rules would describe a flow that is out of
-              // scope, so the click brings its two machines in instead. Same
-              // gesture, and the hover preview says which two.
-              if (!isMatch(flow.src) || !isMatch(flow.dst)) {
-                toggleMany([flow.src, flow.dst], true);
-                return;
-              }
-              selectEdge(edge.id);
-            }}
+            onEdgeClick={(_, edge) => activateEdge(edge.id)}
             onEdgeMouseEnter={(_, edge) => setHoveredEdge(edge.id)}
             onEdgeMouseLeave={() => setHoveredEdge(null)}
             onNodeClick={(_, node) => {
               setHovered(null);
               clickNode(node.id);
             }}
-            // Steps back one level rather than jumping straight to the
-            // overview. stepBack also clears the hover: if a re-render swallows
-            // the mouseleave the highlight sticks, and clicking away then looks
-            // like it did nothing.
             onPaneClick={stepBack}
           >
+            <FlowMarkers />
             <Background />
             <Controls showInteractive={false} />
-            {/*
-              Transparent to the pointer, with each control opting back in. The
-              row is as tall as the open picker and as wide as picker plus
-              icons, so its empty corner sat over the canvas swallowing clicks —
-              a dead rectangle you could neither click through nor pan from.
-              React Flow's own panel CSS sets no pointer-events, so the box is
-              hit-testable whether or not anything is painted there.
-            */}
             <Panel className="pointer-events-none" position="top-left">
               <div className="flex items-start gap-1.5">
                 <FilterPanel
@@ -1340,13 +1440,9 @@ export function ReachabilityMap({
                   onToggle={toggleChosen}
                   onToggleMany={toggleMany}
                   open={filterOpen}
+                  reducedMotion={reducedMotion}
                   suspended={suspended}
                 />
-                {/*
-                  Both act on the filter as a whole, so they sit beside the
-                  picker rather than inside it — reachable without opening a
-                  panel that covers the map you are deciding about.
-                */}
                 <IconButton
                   active={filterActive}
                   disabled={chosen.size === 0}
@@ -1358,6 +1454,7 @@ export function ReachabilityMap({
                         : "Suspend the filter, keeping the selection"
                   }
                   onClick={() => setFilter({ suspend: suspended ? null : "1" })}
+                  pressed={filterActive}
                 >
                   {suspended ? (
                     <ToggleLeft className="size-3.5" />
@@ -1365,13 +1462,6 @@ export function ReachabilityMap({
                     <ToggleRight className="size-3.5" />
                   )}
                 </IconButton>
-                {/*
-                  An open eye means you are seeing everything, so pressing it
-                  closes things down; a closed one means machines are being
-                  held back. Only useful past two picks — with one, the lit set
-                  is that machine and everyone it talks to, and hiding would
-                  strand a single box with no lines.
-                */}
                 <IconButton
                   active={!hideOthers && hideableCount > 0}
                   disabled={hideableCount === 0 && !hideOthers}
@@ -1385,6 +1475,7 @@ export function ReachabilityMap({
                           : `Hide the ${hideableCount} machine${hideableCount === 1 ? "" : "s"} outside the filter`
                   }
                   onClick={() => setFilter({ hide: hideOthers ? null : "1" })}
+                  pressed={hideOthers}
                 >
                   {hideOthers ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                 </IconButton>
@@ -1399,36 +1490,7 @@ export function ReachabilityMap({
                 </IconButton>
               </div>
             </Panel>
-            {/*
-              Inside the canvas rather than under it. The map is sized from the
-              viewport (calc(100vh - 20rem)), so a legend placed below it grows
-              out of reach as the window grows — zooming out never brings it
-              back. Bottom-right keeps it clear of the Controls.
-            */}
-            <Panel position="bottom-right">
-              {/*
-                A grid, not wrapped flex: five items of unequal width wrapped
-                into a right-aligned box left the short row padded away from
-                the left edge. Three auto columns give two rows that line up
-                and a box that is exactly as wide as its contents.
-                The bottom margin clears React Flow's own attribution, which
-                sits in this same corner and was otherwise tucked under it.
-              */}
-              <div
-                className={cn(
-                  "mb-2.5 grid grid-cols-[auto_auto_auto] items-center gap-x-3 gap-y-1",
-                  "rounded-md border border-line bg-surface/85 px-2 py-1.5 text-xs",
-                )}
-              >
-                <Legend colour={ACCENT.selected}>Selected</Legend>
-                <Legend colour={ACCENT.out}>Can reach</Legend>
-                <Legend colour={ACCENT.in}>Reached by</Legend>
-                <Legend colour={ACCENT.both}>Both ways</Legend>
-                <span className="text-muted col-span-2 whitespace-nowrap">
-                  Dashed = Internet or subnet
-                </span>
-              </div>
-            </Panel>
+            <MapLegend userView={userView} />
           </ReactFlow>
         </div>
 
@@ -1495,77 +1557,290 @@ export function ReachabilityMap({
   );
 }
 
-// --- Custom node -----------------------------------------------------------
+// --- Custom markers, node, edges -------------------------------------------
 
-/**
- * A node with handles on its left and right edges instead of top and bottom.
- * Forward traffic enters left-upper and leaves right-upper; return traffic
- * leaves left-lower and enters right-lower. Handles are invisible: they exist
- * only as anchor points, since the map is not interactively connectable.
- */
-function FlowNode({ id, data }: NodeProps) {
-  const role = (data.role as Role) ?? "idle";
+interface NodeVisualMeta {
+  kind: NodeKind;
+  owner?: string;
+  tags?: string[];
+  deviceCount?: number;
+  unrouted?: boolean;
+  groupKey: string;
+}
+
+interface FlowNodeData extends Record<string, unknown> {
+  label: string;
+  kind: NodeKind;
+  role: Role;
+  dim: boolean;
+  hovered?: boolean;
+  interactive: boolean;
+  selectable: boolean;
+  owner?: string;
+  tags?: string[];
+  deviceCount?: number;
+  unrouted?: boolean;
+  onInspect?: (id: string) => void;
+}
+
+type FlowRfNode = Node<FlowNodeData, "flow">;
+
+interface FlowEdgeData extends Record<string, unknown> {
+  lane?: number;
+  badge?: string;
+  showBadgeAtRest?: boolean;
+  colour: string;
+  dual?: boolean;
+  streaming: boolean;
+  emphasised: boolean;
+  dimmed: boolean;
+}
+
+type FlowRfEdge = Edge<FlowEdgeData>;
+
+const FLOW_MARKERS = [
+  { id: MARKER_ID.out, colour: ACCENT.out, hollow: false, size: 9 },
+  { id: MARKER_ID.in, colour: ACCENT.in, hollow: true, size: 9 },
+  { id: MARKER_ID.both, colour: ACCENT.both, hollow: false, size: 9 },
+  { id: MARKER_ID.selected, colour: ACCENT.selected, hollow: false, size: 9 },
+  { id: MARKER_ID.selectedOpen, colour: ACCENT.selected, hollow: true, size: 9 },
+  { id: MARKER_ID.idle, colour: ACCENT.idle, hollow: false, size: 8 },
+] as const;
+
+// Fixed userSpaceOnUse markers keep arrowheads constant across stroke widths
+// and let static string IDs reference CSS --hp-* tokens natively.
+function FlowMarkers() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute size-0 overflow-hidden"
+      focusable="false"
+    >
+      <defs>
+        {FLOW_MARKERS.map(({ id, colour, hollow, size }) => (
+          <marker
+            id={id}
+            key={id}
+            markerHeight={size}
+            markerUnits="userSpaceOnUse"
+            markerWidth={size}
+            orient="auto-start-reverse"
+            refX="8.5"
+            refY="5"
+            viewBox="0 0 10 10"
+          >
+            {hollow ? (
+              <path
+                d="M 1.5 1.8 L 8.2 5 L 1.5 8.2 Z"
+                fill="var(--hp-canvas)"
+                stroke={colour}
+                strokeLinejoin="round"
+                strokeWidth="1.5"
+              />
+            ) : (
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 Z" fill={colour} />
+            )}
+          </marker>
+        ))}
+      </defs>
+    </svg>
+  );
+}
+
+const NODE_ROLE_CLASSES: Record<
+  Role,
+  { border: string; surface: string; icon: string; rail: string }
+> = {
+  idle: {
+    border: "border border-line-strong",
+    surface: "bg-surface group-hover:bg-hover",
+    icon: "text-muted",
+    rail: "border-l-muted",
+  },
+  selected: {
+    border: "border-2 border-accent",
+    surface: "bg-accent-subtle",
+    icon: "text-accent",
+    rail: "border-l-accent",
+  },
+  out: {
+    border: "border-[1.5px] border-ok",
+    surface: "bg-surface group-hover:bg-hover",
+    icon: "text-ok",
+    rail: "border-l-ok",
+  },
+  in: {
+    border: "border-[1.5px] border-warn",
+    surface: "bg-surface group-hover:bg-hover",
+    icon: "text-warn",
+    rail: "border-l-warn",
+  },
+  both: {
+    border: "border-[1.5px] border-flow-both",
+    surface: "bg-surface group-hover:bg-hover",
+    icon: "text-flow-both",
+    rail: "border-l-flow-both",
+  },
+};
+
+function NodeKindIcon({ kind, className }: { kind: NodeKind; className?: string }) {
+  switch (kind) {
+    case "user":
+      return <User aria-hidden="true" className={className} />;
+    case "tagged":
+      return <Tag aria-hidden="true" className={className} />;
+    case "internet":
+      return <Globe aria-hidden="true" className={className} />;
+    case "subnet":
+      return <Network aria-hidden="true" className={className} />;
+    default:
+      return <Monitor aria-hidden="true" className={className} />;
+  }
+}
+
+function FlowNode({ id, data }: NodeProps<FlowRfNode>) {
+  const {
+    label,
+    kind,
+    role,
+    dim,
+    hovered = false,
+    interactive,
+    selectable,
+    owner,
+    tags = [],
+    deviceCount,
+    unrouted = false,
+    onInspect,
+  } = data;
+
   const anchor = { background: "transparent", border: "none", width: 1, height: 1 };
-  const onInspect = data.onInspect as ((id: string) => void) | undefined;
+  const styles = NODE_ROLE_CLASSES[role];
+  const isPseudoNode = kind === "internet" || kind === "subnet";
+
+  const surfaceClass =
+    role === "selected"
+      ? styles.surface
+      : isPseudoNode
+        ? "bg-subtle group-hover:bg-hover"
+        : styles.surface;
+
+  const borderClass = isPseudoNode
+    ? cn(
+        "border-[1.5px] border-dashed",
+        role === "idle" ? (unrouted ? "border-warn" : "border-line-strong") : styles.border,
+      )
+    : kind === "user" && role === "idle"
+      ? "border-[1.5px] border-line-strong"
+      : styles.border;
+
+  const shapeClass =
+    kind === "internet"
+      ? "rounded-full px-3 py-1.5"
+      : kind === "tagged"
+        ? cn("rounded-md border-l-[3px] px-2.5 py-1.5", styles.rail)
+        : kind === "user"
+          ? "rounded-lg px-3 py-2"
+          : "rounded-lg px-2.5 py-1.5";
+
+  const widthClass =
+    kind === "user"
+      ? "min-w-[152px] max-w-[224px]"
+      : kind === "internet"
+        ? "min-w-[104px]"
+        : "min-w-[132px] max-w-[216px]";
+
+  const firstTag = tags[0];
+  const extraTags = tags.length > 1 ? tags.length - 1 : 0;
 
   return (
-    // The wrapper carries no size of its own, so the measured box — which the
-    // floating edges anchor to — is still the label box below.
     <div
-      className="group relative"
-      // Said on hover rather than on click: the pointer is already there, and
-      // explaining a dead click only once it has been made is late.
-      title={data.selectable === false ? "Toggle the filter back on to select machines" : undefined}
-      style={{
-        // The node being inspected is not clickable, and neither is anything
-        // while the filter is suspended, so neither offers a pointer.
-        // Otherwise every node does, greyed or not: grey means "outside the
-        // filter", and clicking is how you bring it in.
-        cursor: data.interactive === false || data.selectable === false ? "default" : "pointer",
-        pointerEvents: data.interactive === false ? ("none" as const) : undefined,
-      }}
+      className={cn(
+        "group relative",
+        interactive === false || selectable === false ? "cursor-default" : "cursor-pointer",
+      )}
+      style={{ pointerEvents: interactive === false ? ("none" as const) : undefined }}
+      title={selectable === false ? "Toggle the filter back on to select machines" : undefined}
     >
       <div
-        style={{
-          background: "var(--cm-bg)",
-          color: "var(--cm-fg)",
-          border: `2px ${data.pseudo ? "dashed" : "solid"} ${ACCENT[role]}`,
-          borderRadius: 8,
-          fontSize: 12,
-          padding: "6px 10px",
-          opacity: data.dim ? DIMMED_OPACITY : 1,
-          transition: "opacity 120ms ease",
-        }}
+        className={cn(
+          "relative flex flex-col gap-0.5 text-fg transition-[opacity,background-color,border-color] duration-100",
+          surfaceClass,
+          borderClass,
+          shapeClass,
+          widthClass,
+          hovered && role === "idle" && "border-accent bg-hover",
+          dim && !hovered
+            ? "opacity-[0.28] group-hover:opacity-100 group-focus-within:opacity-100"
+            : "opacity-100",
+        )}
       >
         <Handle id={HANDLE.target} position={Position.Left} style={anchor} type="target" />
         <Handle id={HANDLE.source} position={Position.Right} style={anchor} type="source" />
-        {String(data.label ?? "")}
-        {data.detail ? (
-          <span className="text-muted block text-[10px] leading-tight">{String(data.detail)}</span>
-        ) : undefined}
+
+        <div className="flex items-center gap-1.5">
+          <NodeKindIcon className={cn("size-3.5 shrink-0", styles.icon)} kind={kind} />
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate",
+              kind === "user"
+                ? "text-sm font-semibold"
+                : kind === "subnet"
+                  ? "font-mono text-xs font-medium"
+                  : "text-xs font-medium",
+            )}
+          >
+            {label}
+          </span>
+          {kind === "user" && typeof deviceCount === "number" ? (
+            <span
+              className="border-line bg-subtle text-muted inline-flex h-[18px] shrink-0 items-center rounded-sm border px-1.5 text-[11px] font-medium tabular-nums"
+              title={`${deviceCount} ${deviceCount === 1 ? "device" : "devices"}`}
+            >
+              {deviceCount}
+            </span>
+          ) : null}
+        </div>
+
+        {kind === "tagged" && firstTag ? (
+          <div className="flex items-center gap-1 pl-5">
+            <span className="border-line bg-subtle text-muted inline-flex h-4 max-w-[140px] items-center truncate rounded-sm border px-1 font-mono text-[10px] leading-none">
+              {firstTag}
+            </span>
+            {extraTags > 0 ? (
+              <span className="text-muted text-[10px] tabular-nums">+{extraTags}</span>
+            ) : null}
+          </div>
+        ) : kind === "device" && owner ? (
+          <span className="text-muted truncate pl-5 text-[11px] leading-tight">{owner}</span>
+        ) : kind === "subnet" && unrouted ? (
+          <span className="text-warn flex items-center gap-1 pl-5 text-[10px] leading-tight">
+            <AlertTriangle aria-hidden="true" className="size-3 shrink-0" />
+            No approved router
+          </span>
+        ) : null}
       </div>
-      {/*
-        Outside the box that carries the dim, or it would fade to 20% along
-        with a greyed node — which is exactly when you most need to reach it.
-        Absolutely positioned so it never contributes to the measured size.
-      */}
+
+      {/* Kept in tab order (opacity/pointer-events instead of hidden) and
+          outside the dimmed box so keyboard and pointer users can inspect any node. */}
       {onInspect ? (
         <button
+          aria-label={`Inspect ${label}`}
           className={cn(
-            "-top-2.5 -right-2.5 absolute hidden rounded border p-1 opacity-0 transition-opacity",
-            "border-line-strong bg-raised text-muted shadow-sm hover:text-fg",
-            "group-hover:flex group-hover:opacity-100",
+            "hp-inspect-btn focus-ring pointer-events-none absolute -top-2.5 -right-2.5 flex size-5 items-center justify-center rounded-md border opacity-0 transition-opacity duration-100",
+            "border-line-strong bg-raised text-muted hover:bg-hover hover:text-fg",
+            "group-hover:pointer-events-auto group-hover:opacity-100",
+            "group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+            "focus-visible:pointer-events-auto focus-visible:opacity-100",
           )}
           onClick={(event) => {
-            // Or the node's own click would fire too and toggle the filter
-            // instead of — as well as — inspecting.
             event.stopPropagation();
             onInspect(id);
           }}
-          title="Inspect this machine"
+          title={`Inspect ${label}`}
           type="button"
         >
-          <Focus className="size-3" />
+          <Focus aria-hidden="true" className="size-3" />
         </button>
       ) : undefined}
     </div>
@@ -1622,14 +1897,40 @@ function borderPoint(
   return { x: centre.x + offset.x + ux * t, y: centre.y + offset.y + uy * t };
 }
 
-function FloatingEdge({ id, source, target, style, markerEnd, data }: EdgeProps) {
+function MultiplicityBadge({
+  x,
+  y,
+  label,
+  colour,
+  emphasised,
+}: {
+  x: number;
+  y: number;
+  label: string;
+  colour: string;
+  emphasised: boolean;
+}) {
+  return (
+    <EdgeLabelRenderer>
+      <div
+        aria-hidden="true"
+        className="bg-surface text-fg pointer-events-none absolute rounded-sm border px-1 py-px font-mono text-[10px] leading-tight font-medium tabular-nums"
+        style={{
+          borderColor: emphasised ? colour : "var(--hp-line-strong)",
+          transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`,
+        }}
+      >
+        {label}
+      </div>
+    </EdgeLabelRenderer>
+  );
+}
+
+function FloatingEdge({ id, source, target, style, markerEnd, data }: EdgeProps<FlowRfEdge>) {
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   if (!sourceNode || !targetNode) return null;
 
-  // Each leg of a two-way pair steps off the centre line along the normal.
-  // Both legs carry the same lane value: each computes the normal from its own
-  // direction, and those are opposites, so they land on opposite sides.
   const lane = typeof data?.lane === "number" ? data.lane : 0;
   const normal = perpendicular(nodeCentre(sourceNode), nodeCentre(targetNode));
   const offset = { x: normal.x * lane, y: normal.y * lane };
@@ -1643,19 +1944,37 @@ function FloatingEdge({ id, source, target, style, markerEnd, data }: EdgeProps)
     targetY: to.y,
   });
 
+  // 42% along source->target keeps opposite lanes of a two-way pair clear of each other.
+  const labelX = from.x + (to.x - from.x) * 0.42;
+  const labelY = from.y + (to.y - from.y) * 0.42;
+  const showBadge =
+    Boolean(data?.badge) &&
+    !data?.dimmed &&
+    (Boolean(data?.emphasised) || Boolean(data?.showBadgeAtRest));
+
   return (
-    <BaseEdge
-      id={id}
-      // Narrower than the default so two lanes keep distinct hit areas.
-      interactionWidth={lane === 0 ? undefined : LANE_INTERACTION}
-      markerEnd={markerEnd}
-      path={path}
-      style={style}
-    />
+    <>
+      <BaseEdge
+        className={data?.streaming ? "hp-edge-stream" : undefined}
+        id={id}
+        interactionWidth={lane === 0 ? undefined : LANE_INTERACTION}
+        markerEnd={markerEnd}
+        path={path}
+        style={style}
+      />
+      {showBadge && data?.badge ? (
+        <MultiplicityBadge
+          colour={data.colour}
+          emphasised={data.emphasised}
+          label={data.badge}
+          x={labelX}
+          y={labelY}
+        />
+      ) : null}
+    </>
   );
 }
 
-/** getStraightPath takes flattened coordinates; these come as points. */
 /** Unit vector at right angles to the line from `from` to `to`. */
 function perpendicular(
   from: { x: number; y: number },
@@ -1667,68 +1986,8 @@ function perpendicular(
   return { x: -dy / length, y: dx / length };
 }
 
-/**
- * Two dash streams running opposite ways, one either side of the line, each
- * styled like a one-way animated edge. Focused view only: its fixed
- * source-right/target-left anchors would send a real return leg out of the
- * peer's far face and back around, so a two-way pair is one line with two
- * heads. The overview has free geometry and uses real per-leg lanes.
- */
-function DashStreams({
-  path,
-  colour,
-  width,
-  opacity,
-  normal,
-}: {
-  path: string;
-  colour: string;
-  width: number;
-  opacity: number;
-  normal: { x: number; y: number };
-}) {
-  const stroke = Math.min(width, 2);
-  const spread = stroke / 2 + 0.5;
-  const dx = normal.x * spread;
-  const dy = normal.y * spread;
-  const stream = {
-    fill: "none",
-    stroke: colour,
-    strokeWidth: stroke,
-    strokeDasharray: 5,
-    opacity,
-    // The base path keeps the arrowheads and the click target; these are decor.
-    pointerEvents: "none" as const,
-    animation: "dashdraw 0.5s linear infinite",
-  };
-
-  return (
-    <>
-      <path d={path} style={{ ...stream, transform: `translate(${dx}px, ${dy}px)` }} />
-      <path
-        d={path}
-        style={{
-          ...stream,
-          animationDirection: "reverse",
-          transform: `translate(${-dx}px, ${-dy}px)`,
-        }}
-      />
-    </>
-  );
-}
-
-/**
- * While the streams run the line itself is drawn with a transparent stroke
- * rather than a faded one — a one-way animated edge has no solid line under
- * its dashes. Transparent rather than hidden, so the arrowheads and the wide
- * interaction path survive.
- */
-function streamingBaseStyle(style: EdgeProps["style"], active: boolean) {
-  return active ? { ...style, stroke: "transparent" } : style;
-}
-
-/** A two-way conversation in the focused view: one line, a head at each end. */
-function DualFlowEdge({
+/** Focus-view bezier edge: handles both one-way and two-way flows with reduced-motion streaming and multiplicity badges. */
+function FocusEdge({
   id,
   sourceX,
   sourceY,
@@ -1740,11 +1999,9 @@ function DualFlowEdge({
   markerStart,
   style,
   data,
-  // A custom edge type has to hand this down itself; BaseEdge does not see it
-  // otherwise.
   interactionWidth,
-}: EdgeProps) {
-  const [path] = getBezierPath({
+}: EdgeProps<FlowRfEdge>) {
+  const [path, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
     sourcePosition,
@@ -1753,14 +2010,14 @@ function DualFlowEdge({
     targetPosition,
   });
 
-  const active = data?.active === true;
+  const dual = data?.dual === true;
+  const streaming = data?.streaming === true;
   const width = typeof style?.strokeWidth === "number" ? style.strokeWidth : 2;
-  const back = arrowLength(width);
+  const colour = String(style?.stroke ?? ACCENT.both);
+  const opacity = typeof style?.opacity === "number" ? style.opacity : 1;
 
-  // Stop the streams exactly where the arrowheads begin: they loop, so without
-  // this a dash slides out from under the head as the previous one arrives.
   const towards = Math.sign(targetX - sourceX) || 1;
-  const inset = Math.abs(targetX - sourceX) > back * 3 ? back * towards : 0;
+  const inset = Math.abs(targetX - sourceX) > ARROW_LENGTH * 3 ? ARROW_LENGTH * towards : 0;
   const [streamPath] = getBezierPath({
     sourceX: sourceX + inset,
     sourceY,
@@ -1770,30 +2027,66 @@ function DualFlowEdge({
     targetPosition,
   });
 
+  const normal = perpendicular({ x: sourceX, y: sourceY }, { x: targetX, y: targetY });
+  const streamStroke = Math.min(width, 2);
+  const spread = streamStroke / 2 + 0.75;
+  const dx = normal.x * spread;
+  const dy = normal.y * spread;
+
+  const showBadge =
+    Boolean(data?.badge) &&
+    !data?.dimmed &&
+    (Boolean(data?.emphasised) || Boolean(data?.showBadgeAtRest));
+
   return (
     <>
       <BaseEdge
+        className={!dual && streaming ? "hp-edge-stream" : undefined}
         id={id}
         interactionWidth={interactionWidth}
         markerEnd={markerEnd}
         markerStart={markerStart}
         path={path}
-        style={streamingBaseStyle(style, active)}
+        style={dual && streaming ? { ...style, stroke: "transparent" } : style}
       />
-      {active ? (
-        <DashStreams
-          colour={String(style?.stroke ?? ACCENT.both)}
-          normal={perpendicular({ x: sourceX, y: sourceY }, { x: targetX, y: targetY })}
-          opacity={typeof style?.opacity === "number" ? style.opacity : 1}
-          path={streamPath}
-          width={width}
+      {dual && streaming ? (
+        <>
+          <path
+            className="hp-edge-stream pointer-events-none"
+            d={streamPath}
+            fill="none"
+            opacity={opacity}
+            stroke={colour}
+            strokeDasharray="6 4"
+            strokeWidth={streamStroke}
+            style={{ transform: `translate(${dx}px, ${dy}px)` }}
+          />
+          <path
+            className="hp-edge-stream-reverse pointer-events-none"
+            d={streamPath}
+            fill="none"
+            opacity={opacity}
+            stroke={colour}
+            strokeDasharray="6 4"
+            strokeWidth={streamStroke}
+            style={{ transform: `translate(${-dx}px, ${-dy}px)` }}
+          />
+        </>
+      ) : null}
+      {showBadge && data?.badge ? (
+        <MultiplicityBadge
+          colour={colour}
+          emphasised={Boolean(data?.emphasised)}
+          label={data.badge}
+          x={labelX}
+          y={labelY}
         />
-      ) : undefined}
+      ) : null}
     </>
   );
 }
 
-const edgeTypes = { floating: FloatingEdge, dual: DualFlowEdge };
+const edgeTypes = { floating: FloatingEdge, focus: FocusEdge };
 
 // --- Right-hand summary ----------------------------------------------------
 
@@ -2243,7 +2536,12 @@ function EdgeSummary({
         <span className="font-medium break-words">
           {name(first.src)} {twoWay ? "↔" : "→"} {name(first.dst)}
         </span>
-        <button aria-label="Close flow details" onClick={onClose} type="button">
+        <button
+          aria-label="Close flow details"
+          className="focus-ring text-muted hover:bg-hover hover:text-fg rounded p-0.5"
+          onClick={onClose}
+          type="button"
+        >
           <X className="size-4" />
         </button>
       </div>
@@ -2382,7 +2680,7 @@ function PortList({ ports }: { ports: PortRange[] }) {
       {shown.join(", ")}
       {hidden > 0 ? (
         <button
-          className="text-muted hover:text-fg ml-1 rounded font-sans underline underline-offset-2"
+          className="focus-ring text-muted hover:text-fg ml-1 rounded font-sans underline underline-offset-2"
           onClick={() => setExpanded((current) => !current)}
           type="button"
         >
@@ -2431,7 +2729,7 @@ function JumpToRule({
   return (
     <button
       aria-label={`Show ${section}[${ruleIndex}] in the policy file`}
-      className={cn("shrink-0 rounded p-1 text-muted", "hover:bg-hover hover:text-fg")}
+      className={cn("focus-ring shrink-0 rounded p-1 text-muted", "hover:bg-hover hover:text-fg")}
       onClick={() => onJump(section, ruleIndex, token)}
       title="Show this rule in the policy file"
       type="button"
@@ -2453,6 +2751,7 @@ function IconButton({
   disabled = false,
   label,
   onClick,
+  pressed,
 }: {
   /** On, in the switch sense: tinted so the state reads without the tooltip. */
   active?: boolean;
@@ -2460,12 +2759,13 @@ function IconButton({
   disabled?: boolean;
   label: string;
   onClick: () => void;
+  pressed?: boolean;
 }) {
   const shell = cn(
-    // Opts back in: the panel wrapping these is pointer-events-none so its
-    // empty area stays part of the map.
-    "pointer-events-auto flex items-center rounded-md border p-1.5",
-    active ? "border-accent/60 bg-accent-subtle text-accent" : "border-line bg-surface/85",
+    "pointer-events-auto flex items-center rounded-md p-1.5",
+    active
+      ? "border border-accent/60 bg-accent-subtle text-accent"
+      : "border-overlay bg-raised/95 shadow-overlay",
   );
 
   if (disabled) {
@@ -2479,7 +2779,8 @@ function IconButton({
   return (
     <button
       aria-label={label}
-      className={cn(shell, active ? "hover:bg-accent/20" : "hover:bg-hover")}
+      aria-pressed={pressed}
+      className={cn("focus-ring", shell, active ? "hover:bg-accent/20" : "hover:bg-hover")}
       onClick={onClick}
       title={label}
       type="button"
@@ -2578,6 +2879,7 @@ interface FilterPanelProps {
   extras: FilterItem[];
   chosen: Set<string>;
   animateAll: boolean;
+  reducedMotion: boolean;
   suspended: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -2587,18 +2889,12 @@ interface FilterPanelProps {
   onChange: (updates: Partial<Record<FilterKey, string | null>>) => void;
 }
 
-/**
- * Pick which machines the map lights. Nothing chosen means everything, so
- * "clear" and "select all" are one state and the canvas can never end up
- * empty by accident. Collapsed by default, since an open roster covers the map
- * it exists to help you read. The search narrows this list only, never the
- * ticks, so clearing the term leaves the selection alone.
- */
 function FilterPanel({
   machines,
   extras,
   chosen,
   animateAll,
+  reducedMotion,
   suspended,
   open,
   onOpenChange,
@@ -2650,10 +2946,10 @@ function FilterPanel({
   if (!open) {
     return (
       <button
+        aria-expanded={false}
         className={cn(
-          "pointer-events-auto flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
-          "border-line bg-surface/85",
-          "hover:bg-hover",
+          "focus-ring pointer-events-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+          "border-overlay bg-raised/95 shadow-overlay hover:bg-hover",
         )}
         onClick={() => onOpenChange(true)}
         type="button"
@@ -2672,11 +2968,8 @@ function FilterPanel({
   return (
     <div
       className={cn(
-        "pointer-events-auto relative flex flex-col gap-1.5 rounded-md border p-2 text-xs",
-        "border-line bg-surface/95",
-        // Sized to the longest name and tag list so nothing truncates at rest,
-        // floored so a short roster is not cramped and ceilinged so one long
-        // tag cannot take the canvas. Only until the first drag.
+        "pointer-events-auto relative flex flex-col gap-1.5 rounded-lg p-2 text-xs",
+        "border-overlay bg-raised/95 shadow-overlay",
         size === null ? "w-max min-w-60 max-w-md" : undefined,
       )}
       onClick={(event) => event.stopPropagation()}
@@ -2700,7 +2993,7 @@ function FilterPanel({
             selection behind it. */}
         <button
           aria-label={search.length > 0 ? "Clear the search" : "Close the filter"}
-          className="text-muted hover:text-fg shrink-0 rounded p-0.5"
+          className="focus-ring text-muted hover:text-fg shrink-0 rounded p-0.5"
           onClick={() => {
             if (search.length > 0) setSearch("");
             else onOpenChange(false);
@@ -2796,21 +3089,29 @@ function FilterPanel({
         </span>
       </div>
 
-      {/* Hiding moved out to the toolbar beside suspend and clear — all three
-          act on the filter as a whole. What is left here only changes how the
-          map is drawn, never what it contains. */}
-      <div className="text-muted flex flex-col gap-1">
+      <div className="text-muted flex flex-col gap-0.5">
         <label
-          className="flex cursor-pointer items-center gap-1.5"
-          title="Keep every line moving, not just the ones you point at or pick"
+          className={cn(
+            "flex items-center gap-1.5",
+            reducedMotion ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+          )}
+          title={
+            reducedMotion
+              ? "Disabled by reduced motion preference"
+              : "Keep every line moving, not just the ones you point at or pick"
+          }
         >
           <input
-            checked={animateAll}
+            checked={!reducedMotion && animateAll}
+            disabled={reducedMotion}
             onChange={(event) => onChange({ animate: event.target.checked ? "1" : null })}
             type="checkbox"
           />
           Animate all flows
         </label>
+        {reducedMotion ? (
+          <span className="text-faint pl-5 text-[10px]">Disabled by reduced motion preference</span>
+        ) : null}
       </div>
 
       {/*
@@ -2866,7 +3167,7 @@ function PeerList({ label, names }: { label: string; names: string[] }) {
       <span className="text-fg">{shown.join(", ")}</span>
       {hidden > 0 ? (
         <button
-          className="text-muted hover:text-fg ml-1 rounded underline underline-offset-2"
+          className="focus-ring text-muted hover:text-fg ml-1 rounded underline underline-offset-2"
           onClick={() => setExpanded((current) => !current)}
           type="button"
         >
@@ -2879,87 +3180,174 @@ function PeerList({ label, names }: { label: string; names: string[] }) {
 
 // --- Helpers ---------------------------------------------------------------
 
-interface OverviewEdgeState {
-  /** Run this line whether or not it is emphasised. */
-  alwaysAnimate: boolean;
-  /** Arrowhead at the target end — the directed views always, plus emphasis. */
-  arrowEnd: boolean;
-  /** Overrides the emphasis colour, for the legend's direction accents. */
-  colour?: string;
-  /** Perpendicular offset, so the two legs of a pair sit side by side. */
-  lane: number;
-  /** The cursor is on this line. */
-  hovered: boolean;
-  /** Nothing is hovered, so nothing is emphasised. */
-  idle: boolean;
-  /** Runs to or from the hovered node, in the filtered direction. */
-  lit: boolean;
-  /** Some OTHER line is under the cursor, so this one gets out of its way. */
-  otherHovered: boolean;
-  /** Clicked; stays emphasised until cleared. */
+interface EdgeStyleInput {
+  directionRole: EdgeDirectionRole;
   selected: boolean;
-  /** Some line is selected, so the rest recede. */
-  someSelected: boolean;
-  /** Filtered out: drawn faintly, and clicking it adds both its machines. */
+  hovered: boolean;
+  lit: boolean;
   muted: boolean;
+  idle: boolean;
+  otherHovered: boolean;
+  someSelected: boolean;
+  multiplicity: number;
+  dual: boolean;
+  alwaysAnimate: boolean;
+  reducedMotion: boolean;
+  userView: boolean;
+  focusMode: boolean;
+}
+
+function multiplicityStrokeWidth(
+  multiplicity: number,
+  state: { hovered: boolean; selected: boolean; lit: boolean; idle: boolean },
+): number {
+  const tier = multiplicity >= 5 ? 2 : multiplicity >= 2 ? 1 : 0;
+  if (state.hovered || state.selected) return [2.75, 3.0, 3.75][tier];
+  if (state.lit) return [2.25, 2.5, 3.25][tier];
+  if (state.idle) return [1.25, 1.75, 2.25][tier];
+  return [1.5, 2.0, 2.75][tier];
+}
+
+function markerForEdge(directionRole: EdgeDirectionRole, useSelected: boolean): string {
+  if (useSelected) {
+    return directionRole === "in" ? MARKER_ID.selectedOpen : MARKER_ID.selected;
+  }
+  switch (directionRole) {
+    case "out":
+      return MARKER_ID.out;
+    case "in":
+      return MARKER_ID.in;
+    case "both":
+      return MARKER_ID.both;
+    default:
+      return MARKER_ID.idle;
+  }
+}
+
+function resolveEdgePresentation(input: EdgeStyleInput) {
+  const emphasised = input.selected || input.hovered || input.lit;
+  const colour = input.selected
+    ? ACCENT.selected
+    : input.directionRole !== "idle"
+      ? ACCENT[input.directionRole]
+      : emphasised
+        ? ACCENT.selected
+        : ACCENT.idle;
+
+  const strokeWidth = multiplicityStrokeWidth(input.multiplicity, {
+    hovered: input.hovered,
+    selected: input.selected,
+    lit: input.lit,
+    idle: input.idle && !emphasised,
+  });
+
+  const opacity = input.muted
+    ? input.hovered || input.lit
+      ? 0.75
+      : DIMMED_EDGE_OPACITY
+    : input.hovered
+      ? 1
+      : input.otherHovered
+        ? 0.12
+        : input.selected
+          ? 1
+          : input.someSelected
+            ? input.focusMode
+              ? 0.1
+              : 0.12
+            : input.lit
+              ? 0.95
+              : input.focusMode
+                ? 0.8
+                : input.idle
+                  ? input.userView
+                    ? 0.8
+                    : 0.65
+                  : 0.12;
+
+  const streaming = !input.reducedMotion && (input.alwaysAnimate || emphasised);
+  // Static edges stay solid so dashes never clash with dashed off-mesh borders.
+  const strokeDasharray = streaming && !input.dual ? "6 4" : undefined;
+  const markerId = markerForEdge(
+    input.directionRole,
+    input.selected || (emphasised && input.directionRole === "idle"),
+  );
+  const dimmed = input.muted || input.otherHovered || input.someSelected;
+
+  return {
+    colour,
+    streaming,
+    emphasised,
+    dimmed,
+    markerEnd: markerId,
+    markerStart: input.dual ? markerId : undefined,
+    style: {
+      stroke: colour,
+      strokeWidth,
+      strokeDasharray,
+      opacity,
+      cursor: "pointer",
+      transition: "opacity 120ms ease, stroke-width 120ms ease",
+    },
+  };
+}
+
+interface OverviewEdgeState {
+  alwaysAnimate: boolean;
+  ariaLabel: string;
+  badge?: string;
+  directionRole: EdgeDirectionRole;
+  lane: number;
+  hovered: boolean;
+  idle: boolean;
+  lit: boolean;
+  multiplicity: number;
+  otherHovered: boolean;
+  reducedMotion: boolean;
+  selected: boolean;
+  someSelected: boolean;
+  muted: boolean;
+  userView: boolean;
 }
 
 /** One overview line: straight, between the nearest points on each box. */
-function overviewEdge(edge: AclEdge, state: OverviewEdgeState): Edge {
-  const emphasised = state.selected || state.hovered || state.lit;
-  const colour = state.colour ?? (emphasised ? ACCENT.selected : ACCENT.idle);
+function overviewEdge(edge: AclEdge, state: OverviewEdgeState): FlowRfEdge {
+  const pres = resolveEdgePresentation({
+    alwaysAnimate: state.alwaysAnimate,
+    directionRole: state.directionRole,
+    dual: false,
+    focusMode: false,
+    hovered: state.hovered,
+    idle: state.idle,
+    lit: state.lit,
+    multiplicity: state.multiplicity,
+    muted: state.muted,
+    otherHovered: state.otherHovered,
+    reducedMotion: state.reducedMotion,
+    selected: state.selected,
+    someSelected: state.someSelected,
+    userView: state.userView,
+  });
+
   return {
     id: edgeId(edge),
     source: edge.src,
     target: edge.dst,
-    // Straight lines between the nearest points on each box, rather than
-    // beziers between fixed handles — far less noodly on a ring.
     type: "floating",
-    // Unused by the floating edge, but they must reference real handles or
-    // React Flow will not resolve the edge.
     sourceHandle: HANDLE.source,
     targetHandle: HANDLE.target,
-    markerEnd: state.arrowEnd ? { type: MarkerType.ArrowClosed, color: colour } : undefined,
-    // Movement follows emphasis, or the idle graph is constant noise — unless
-    // asked for, and "animate all flows" means all of them, greyed included.
-    // Each leg travels its own way, so React Flow's own flag is enough.
-    animated: state.alwaysAnimate || emphasised,
-    data: { lane: state.lane },
-    style: {
-      stroke: colour,
-      strokeWidth: state.hovered ? 3 : state.selected ? 3 : state.lit ? 2 : 1,
-      // A selection persists; hover still wins over the fade, so a dimmed line
-      // stays findable under the cursor.
-      opacity: state.muted
-        ? // Level with a greyed node rather than the old near-invisible 0.04:
-          // this is a click target now, so it has to be findable, and hover
-          // lifts it further to say the click will land.
-          state.hovered || state.lit
-          ? 0.6
-          : DIMMED_OPACITY
-        : // Hover comes first and goes to full strength, with everything else
-          // pushed well back below. Lit lines already sit at 0.95, so the old
-          // order left hovering one of them changing almost nothing — the
-          // contrast has to come from the rest receding, not from the line
-          // brightening the last 5%.
-          state.hovered
-          ? 1
-          : state.otherHovered
-            ? 0.1
-            : state.selected
-              ? 1
-              : state.someSelected
-                ? 0.08
-                : // Ahead of `idle`: a chosen machine's traffic is lit with no
-                  // cursor anywhere, so the two are no longer exclusive.
-                  state.lit
-                  ? 0.95
-                  : state.idle
-                    ? 0.4
-                    : 0.05,
-      cursor: "pointer",
-      transition: "opacity 120ms ease, stroke-width 120ms ease",
+    ariaLabel: state.ariaLabel,
+    markerEnd: pres.markerEnd,
+    data: {
+      badge: state.badge,
+      colour: pres.colour,
+      dimmed: pres.dimmed,
+      emphasised: pres.emphasised,
+      lane: state.lane,
+      showBadgeAtRest: state.userView,
+      streaming: pres.streaming,
     },
+    style: pres.style,
   };
 }
 
@@ -3006,18 +3394,12 @@ function groupByRule(edges: AclEdge[], selected: string, dir: "out" | "in"): Rul
 }
 
 interface NodeOptions {
-  /** Second line under the name: the owner, or a user's device count. */
-  detail?: string;
+  ariaLabel?: string;
   dim?: boolean;
-  /** Only ever false for the node being inspected: clicking it is a no-op. */
+  hovered?: boolean;
   interactive?: boolean;
-  /**
-   * Whether a click would change the filter. Separate from `interactive`,
-   * which governs pointer events: a node with a frozen selection still hovers
-   * to show its flows, it just no longer offers a pointer.
-   */
+  meta?: NodeVisualMeta;
   selectable?: boolean;
-  /** Omitted for the inspected node, which has nowhere to go. */
   onInspect?: (id: string) => void;
 }
 
@@ -3026,73 +3408,158 @@ function buildNode(
   labels: Map<string, string>,
   role: Role,
   position: { x: number; y: number },
-  { detail, dim = false, interactive = true, selectable = true, onInspect }: NodeOptions = {},
-): Node {
+  {
+    ariaLabel,
+    dim = false,
+    hovered = false,
+    interactive = true,
+    meta,
+    selectable = true,
+    onInspect,
+  }: NodeOptions = {},
+): FlowRfNode {
   return {
     id,
     position,
     type: "flow",
-    // On the wrapper, not just the inner box: React Flow's node element is
-    // what receives the pointer, so styling the child alone still leaves the
-    // node hoverable.
+    ariaLabel,
     style: interactive ? undefined : { pointerEvents: "none" },
     data: {
-      label: labels.get(id) ?? id,
-      detail,
-      role,
-      pseudo: isPseudo(id),
+      deviceCount: meta?.deviceCount,
       dim,
+      hovered,
       interactive,
-      selectable,
+      kind: meta?.kind ?? "device",
+      label: labels.get(id) ?? id,
       onInspect,
+      owner: meta?.owner,
+      role,
+      selectable,
+      tags: meta?.tags,
+      unrouted: meta?.unrouted,
     },
   };
 }
 
 interface FocusEdgeStyle {
-  colour: string;
-  animated: boolean;
-  opacity: number;
-  strokeWidth: number;
-  arrowEnd: boolean;
-  /** Head at the near end too, for a two-way conversation. */
-  arrowStart: boolean;
-  /** Two-way: drawn by DualFlowEdge so both directions animate at once. */
+  alwaysAnimate: boolean;
+  ariaLabel: string;
+  badge?: string;
+  directionRole: EdgeDirectionRole;
   dual: boolean;
-  /** Runs to a filtered-out node, so it recedes to match it. */
+  hovered: boolean;
+  multiplicity: number;
   muted: boolean;
+  otherHovered: boolean;
+  reducedMotion: boolean;
+  selected: boolean;
+  someSelected: boolean;
+  userView: boolean;
 }
 
-function buildEdge(edge: AclEdge, state: FocusEdgeStyle): Edge {
-  const marker = { type: MarkerType.ArrowClosed, color: state.colour };
-  // "Animate all flows" means all of them, greyed ones included: they are
-  // click targets, not inert decoration, and leaving them still made the
-  // toggle look half-applied.
-  const animated = state.animated;
+function buildEdge(edge: AclEdge, state: FocusEdgeStyle): FlowRfEdge {
+  const pres = resolveEdgePresentation({
+    alwaysAnimate: state.alwaysAnimate,
+    directionRole: state.directionRole,
+    dual: state.dual,
+    focusMode: true,
+    hovered: state.hovered,
+    idle: false,
+    lit: false,
+    multiplicity: state.multiplicity,
+    muted: state.muted,
+    otherHovered: state.otherHovered,
+    reducedMotion: state.reducedMotion,
+    selected: state.selected,
+    someSelected: state.someSelected,
+    userView: state.userView,
+  });
+
   return {
     id: edgeId(edge),
     source: edge.src,
     target: edge.dst,
     sourceHandle: HANDLE.source,
     targetHandle: HANDLE.target,
-    type: state.dual ? "dual" : undefined,
-    // A dual edge animates itself; React Flow's own flag only moves one way
-    // and would fight the two streams.
-    animated: state.dual ? false : animated,
-    data: state.dual ? { active: animated } : undefined,
-    markerEnd: state.arrowEnd ? marker : undefined,
-    markerStart: state.arrowStart ? marker : undefined,
-    style: {
-      stroke: state.colour,
-      strokeWidth: state.strokeWidth,
-      // Level with a greyed node. Clicking it adds both its machines to the
-      // filter rather than opening rules, so it stays a live target.
-      opacity: state.muted ? DIMMED_OPACITY : state.opacity,
-      cursor: "pointer",
-      // Keeps the fade from strobing as the cursor crosses several lines.
-      transition: "opacity 120ms ease, stroke-width 120ms ease",
+    type: "focus",
+    ariaLabel: state.ariaLabel,
+    markerEnd: pres.markerEnd,
+    markerStart: pres.markerStart,
+    data: {
+      badge: state.badge,
+      colour: pres.colour,
+      dimmed: pres.dimmed,
+      dual: state.dual,
+      emphasised: pres.emphasised,
+      showBadgeAtRest: state.userView,
+      streaming: pres.streaming,
     },
+    style: pres.style,
   };
+}
+
+/** Inserts a small angular gap at owner/group boundaries so related nodes cluster on the ring. */
+function ringAngles(ids: string[], groupKeyOf: (id: string) => string) {
+  if (ids.length === 0) return { angles: [] as number[], totalUnits: 0 };
+  const groups = ids.map(groupKeyOf);
+  const distinct = new Set(groups).size;
+  const gap = distinct > 1 ? 0.5 : 0;
+  const offsets: number[] = [];
+  let cursor = 0;
+  for (let i = 0; i < ids.length; i++) {
+    if (i > 0 && groups[i] !== groups[i - 1]) cursor += gap;
+    offsets.push(cursor);
+    cursor += 1;
+  }
+  if (distinct > 1 && groups[0] !== groups[groups.length - 1]) cursor += gap;
+  const angles = offsets.map((offset) => (offset / cursor) * 2 * Math.PI - Math.PI / 2);
+  return { angles, totalUnits: cursor };
+}
+
+function nodeAriaLabel(
+  id: string,
+  labels: Map<string, string>,
+  meta: NodeVisualMeta | undefined,
+  evaluation: AclEvaluation,
+): string {
+  const name = labels.get(id) ?? id;
+  const outCount = evaluation.reachOut.get(id)?.length ?? 0;
+  const inCount = evaluation.reachIn.get(id)?.length ?? 0;
+  const parts = [name];
+
+  switch (meta?.kind) {
+    case "user":
+      parts.push(
+        `user with ${meta.deviceCount ?? 0} ${meta.deviceCount === 1 ? "device" : "devices"}`,
+      );
+      break;
+    case "tagged":
+      parts.push(`tagged device (${(meta.tags ?? []).join(", ")})`);
+      break;
+    case "internet":
+      parts.push("off-mesh destination");
+      break;
+    case "subnet":
+      parts.push(meta.unrouted ? "off-mesh subnet, no approved router" : "off-mesh subnet");
+      break;
+    default:
+      parts.push(meta?.owner ? `device owned by ${meta.owner}` : "device");
+  }
+
+  parts.push(`can reach ${outCount}`, `reached by ${inCount}`);
+  return parts.join(", ");
+}
+
+function edgeAriaLabel(
+  edge: AclEdge,
+  labels: Map<string, string>,
+  multiplicity: number,
+  twoWay: boolean,
+): string {
+  const src = labels.get(edge.src) ?? edge.src;
+  const dst = labels.get(edge.dst) ?? edge.dst;
+  const base = twoWay ? `${src} and ${dst}, two-way flow` : `${src} to ${dst}`;
+  return multiplicity > 1 ? `${base}, ${multiplicity} aggregated flows` : base;
 }
 
 /**
@@ -3119,11 +3586,124 @@ function useColorMode(): "light" | "dark" | "system" {
   return mode;
 }
 
-function Legend({ colour, children }: { colour: string; children: React.ReactNode }) {
+function MapLegend({ userView }: { userView: boolean }) {
+  const [open, setOpen] = useState(true);
+
   return (
-    <span className="flex items-center gap-1.5 whitespace-nowrap">
-      <span className="size-2.5 shrink-0 rounded-full" style={{ background: colour }} />
-      {children}
+    <Panel position="bottom-right">
+      <div
+        aria-label="Map legend"
+        className={cn(
+          // Bottom margin clears React Flow's attribution in the same corner.
+          "mb-3 rounded-lg border-overlay bg-raised/95 text-[11px] text-fg shadow-overlay",
+          open ? "px-3 py-2" : "px-2 py-1",
+        )}
+        role="region"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-muted font-medium">Legend</span>
+          <button
+            aria-expanded={open}
+            aria-label={open ? "Collapse legend" : "Expand legend"}
+            className="focus-ring text-muted hover:bg-hover hover:text-fg -mr-1 inline-flex items-center rounded-sm p-0.5"
+            onClick={() => setOpen((current) => !current)}
+            type="button"
+          >
+            {open ? (
+              <ChevronDown aria-hidden="true" className="size-3.5" />
+            ) : (
+              <ChevronUp aria-hidden="true" className="size-3.5" />
+            )}
+          </button>
+        </div>
+
+        {open ? (
+          <div className="mt-1.5 flex flex-col gap-2">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+              <LegendFlowItem colour={ACCENT.out} head="closed" label="Can reach" />
+              <LegendFlowItem colour={ACCENT.in} head="hollow" label="Reached by" />
+              <LegendFlowItem colour={ACCENT.both} head="dual" label="Both ways" />
+              <LegendFlowItem colour={ACCENT.selected} head="closed" label="Selected" />
+            </div>
+
+            {userView ? (
+              <div className="border-line text-muted flex items-center gap-2 border-t pt-1.5">
+                <svg aria-hidden="true" className="h-3 w-7 shrink-0" viewBox="0 0 28 12">
+                  <line stroke={ACCENT.idle} strokeWidth="1.25" x1="1" x2="11" y1="6" y2="6" />
+                  <line stroke={ACCENT.idle} strokeWidth="3" x1="15" x2="27" y1="6" y2="6" />
+                </svg>
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <span className="border-line-strong bg-surface text-fg rounded-sm border px-1 py-px font-mono text-[10px] leading-none">
+                    3
+                  </span>
+                  Aggregated flows
+                </span>
+              </div>
+            ) : null}
+
+            <div className="border-line text-muted flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-1.5">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="border-line-strong bg-surface inline-block h-2.5 w-3.5 rounded-[3px] border" />
+                Device
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="border-line-strong border-l-muted bg-surface inline-block h-2.5 w-3.5 rounded-[2px] border border-l-2" />
+                Tagged
+              </span>
+              {userView ? (
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="border-line-strong bg-surface inline-flex h-2.5 w-4 items-center justify-end rounded-[3px] border-[1.5px] pr-0.5">
+                    <span className="bg-muted size-1 rounded-[1px]" />
+                  </span>
+                  User
+                </span>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="border-line-strong bg-subtle inline-block h-2.5 w-3.5 rounded-full border border-dashed" />
+                Internet / subnet
+              </span>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
+function LegendFlowItem({
+  colour,
+  head,
+  label,
+}: {
+  colour: string;
+  head: "closed" | "hollow" | "dual";
+  label: string;
+}) {
+  return (
+    <span className="text-fg inline-flex items-center gap-1.5 whitespace-nowrap">
+      <svg aria-hidden="true" className="h-3 w-7 shrink-0" viewBox="0 0 28 12">
+        <line
+          stroke={colour}
+          strokeWidth="1.75"
+          x1={head === "dual" ? 6 : 1}
+          x2="21"
+          y1="6"
+          y2="6"
+        />
+        {head === "dual" ? <path d="M 7 2.5 L 1.5 6 L 7 9.5 Z" fill={colour} /> : null}
+        {head === "hollow" ? (
+          <path
+            d="M 20.5 2.5 L 26.5 6 L 20.5 9.5 Z"
+            fill="var(--hp-raised)"
+            stroke={colour}
+            strokeLinejoin="round"
+            strokeWidth="1.4"
+          />
+        ) : (
+          <path d="M 20.5 2.5 L 26.5 6 L 20.5 9.5 Z" fill={colour} />
+        )}
+      </svg>
+      <span>{label}</span>
     </span>
   );
 }
@@ -3145,8 +3725,4 @@ function edgeId(edge: AclEdge): string {
 /** Direction-independent key for a node pair, so both legs share an identity. */
 function pairKey(a: string, b: string): string {
   return [a, b].sort().join(" ");
-}
-
-function isPseudo(id: string): boolean {
-  return id === INTERNET || isSubnetNodeId(id);
 }

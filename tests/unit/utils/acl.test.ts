@@ -887,12 +887,13 @@ describe("ACL evaluator", () => {
     }
 
     test("a user's devices fold into one node, and a rule is listed once per flow", () => {
-      const { nodes, evaluation, members } = userView(
+      const { nodes, evaluation, members, flowCounts } = userView(
         policyOf(`{ "action": "accept", "src": ["alice"], "dst": ["bob:22"] }`),
       );
 
       expect(nodes.map((n) => n.id)).toEqual([ALICE, BOB, "5", "4"]);
       expect(members.get(ALICE)).toEqual(["1", "2"]);
+      expect(flowCounts.get(`${ALICE}->${BOB}`)).toBe(2);
       expect(evaluation.edges).toEqual([
         {
           src: ALICE,
