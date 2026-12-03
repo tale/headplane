@@ -54,6 +54,7 @@ import {
   INTERNET,
   isSubnetNodeId,
   type PortRange,
+  type RuleSection,
 } from "~/utils/acl/model";
 import { portTokens, summarisePorts } from "~/utils/acl/ports";
 import cn from "~/utils/cn";
@@ -220,6 +221,7 @@ const PARAM = {
   edge: "edge",
   tab: "tab",
   rule: "rule",
+  section: "section",
   token: "token",
   only: "only",
   hide: "hide",
@@ -234,6 +236,16 @@ type FilterKey = "only" | "hide" | "suspend" | "animate";
 // React Flow's default node only has top/bottom, which sends every edge diving
 // out of the bottom and looping back across the graph.
 const HANDLE = { target: "t", source: "s" } as const;
+
+type JumpHandler = (section: RuleSection, ruleIndex: number, token?: string) => void;
+
+/** `acls` before `grants`, then policy order. */
+function compareRules(
+  a: { section: RuleSection; ruleIndex: number },
+  b: { section: RuleSection; ruleIndex: number },
+): number {
+  return a.section.localeCompare(b.section) || a.ruleIndex - b.ruleIndex;
+}
 
 export function ReachabilityMap({ nodes, policy, unsaved = false }: ReachabilityMapProps) {
   // This has only ever been exercised against one real policy. Anything the
@@ -330,12 +342,14 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
   // Opening a rule in the editor PUSHES, unlike the map's own state changes:
   // it is a different view, and Back should land back on the map exactly as it
   // was. The map params ride along untouched so that entry restores them.
-  const jumpToRule = (ruleIndex: number, token?: string) => {
+  const jumpToRule: JumpHandler = (section, ruleIndex, token) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
         next.set(PARAM.tab, "edit");
         next.set(PARAM.rule, String(ruleIndex));
+        if (section === "acls") next.delete(PARAM.section);
+        else next.set(PARAM.section, section);
         if (token) next.set(PARAM.token, token);
         else next.delete(PARAM.token);
         return next;
@@ -1376,7 +1390,7 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
             {evaluation.warnings.map((warning) => (
               <li
                 className="flex items-start gap-1.5"
-                key={`${warning.ruleIndex ?? "-"}:${warning.message}`}
+                key={`${warning.section ?? "-"}:${warning.ruleIndex ?? "-"}:${warning.message}`}
               >
                 <span className="flex-1">{warning.message}</span>
                 {/*
@@ -1389,6 +1403,7 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
                     disabled={unsaved}
                     onJump={jumpToRule}
                     ruleIndex={warning.ruleIndex}
+                    section={warning.section ?? "acls"}
                     token={warning.token}
                   />
                 ) : undefined}
@@ -1709,7 +1724,7 @@ interface SummaryProps {
   isVisible: (id: string) => boolean;
   /** Jumping is unavailable while the buffer and the saved policy disagree. */
   jumpDisabled: boolean;
-  onJump: (ruleIndex: number, token?: string) => void;
+  onJump: JumpHandler;
   /** Every leg of the selected conversation — one entry, or two if two-way. */
   flows: AclEdge[];
   evaluation: AclEvaluation;
@@ -1800,7 +1815,7 @@ interface NodeSummaryProps {
   jumpDisabled: boolean;
   labels: Map<string, string>;
   nodes: AclNode[];
-  onJump: (ruleIndex: number, token?: string) => void;
+  onJump: JumpHandler;
   selected: string;
 }
 
@@ -1883,7 +1898,7 @@ function NodeSummary({
 interface FlowGrouping {
   src: string;
   dst: string;
-  rules: { ruleIndex: number; ports: PortRange[]; proto?: string }[];
+  rules: { section: RuleSection; ruleIndex: number; ports: PortRange[]; proto?: string }[];
 }
 
 /**
@@ -1910,9 +1925,11 @@ function groupBetween(
 
     // One row per rule, even where the rule reaches this flow through several
     // dst aliases: the ports merge and the row would otherwise repeat.
-    const byRule = new Map<number, FlowGrouping["rules"][number]>();
+    const byRule = new Map<string, FlowGrouping["rules"][number]>();
     for (const rule of edge.rules) {
-      const entry = byRule.get(rule.ruleIndex) ?? {
+      const key = `${rule.section}[${rule.ruleIndex}]`;
+      const entry = byRule.get(key) ?? {
+        section: rule.section,
         ruleIndex: rule.ruleIndex,
         ports: [],
         proto: rule.proto,
@@ -1922,13 +1939,13 @@ function groupBetween(
           entry.ports.push(port);
         }
       }
-      byRule.set(rule.ruleIndex, entry);
+      byRule.set(key, entry);
     }
 
     flows.push({
       src: edge.src,
       dst: edge.dst,
-      rules: [...byRule.values()].sort((a, b) => a.ruleIndex - b.ruleIndex),
+      rules: [...byRule.values()].sort(compareRules),
     });
   }
 
@@ -1949,7 +1966,7 @@ function BetweenSummary({
   evaluation: AclEvaluation;
   jumpDisabled: boolean;
   labels: Map<string, string>;
-  onJump: (ruleIndex: number, token?: string) => void;
+  onJump: JumpHandler;
   /** The machine being inspected, if any — the reference for the narrowing. */
   selected: string | null;
 }) {
@@ -2010,8 +2027,11 @@ function BetweenSummary({
                       the question: this flow, permitted by these. */}
                   <ul className="mt-1 space-y-1">
                     {flow.rules.map((rule) => (
-                      <li className="flex items-center gap-2" key={rule.ruleIndex}>
-                        <RuleBadge index={rule.ruleIndex} />
+                      <li
+                        className="flex items-center gap-2"
+                        key={`${rule.section}[${rule.ruleIndex}]`}
+                      >
+                        <RuleBadge index={rule.ruleIndex} section={rule.section} />
                         <span className="ml-auto truncate font-mono text-mist-500">
                           {rule.proto ?? "any"} · {summarisePorts(rule.ports)}
                         </span>
@@ -2019,6 +2039,7 @@ function BetweenSummary({
                           disabled={jumpDisabled}
                           onJump={onJump}
                           ruleIndex={rule.ruleIndex}
+                          section={rule.section}
                         />
                       </li>
                     ))}
@@ -2037,7 +2058,7 @@ interface RuleGroupProps {
   accent: string;
   isVisible: (id: string) => boolean;
   jumpDisabled: boolean;
-  onJump: (ruleIndex: number, token?: string) => void;
+  onJump: JumpHandler;
   groups: RuleGrouping[];
   labels: Map<string, string>;
   /** Prefixes the resolved machines: "To" for outbound, "From" for inbound. */
@@ -2083,15 +2104,20 @@ function RuleGroup({
         {visible.map((group) => (
           <li
             className="border-l-2 py-2 pl-2.5 text-xs"
-            key={group.ruleIndex}
+            key={`${group.section}[${group.ruleIndex}]`}
             style={{ borderColor: accent }}
           >
             <div className="flex items-center gap-2">
-              <RuleBadge index={group.ruleIndex} />
+              <RuleBadge index={group.ruleIndex} section={group.section} />
               <span className="ml-auto truncate font-mono text-mist-500">
                 {group.proto ?? "any"} · {summarisePorts(group.ports)}
               </span>
-              <JumpToRule disabled={jumpDisabled} onJump={onJump} ruleIndex={group.ruleIndex} />
+              <JumpToRule
+                disabled={jumpDisabled}
+                onJump={onJump}
+                ruleIndex={group.ruleIndex}
+                section={group.section}
+              />
             </div>
             <PeerList label={peerLabel} names={group.peers.map((id) => labels.get(id) ?? id)} />
           </li>
@@ -2106,7 +2132,7 @@ interface EdgeSummaryProps {
   /** The focused node, so direction can be stated relative to it. */
   selected: string | null;
   jumpDisabled: boolean;
-  onJump: (ruleIndex: number, token?: string) => void;
+  onJump: JumpHandler;
   evaluation: AclEvaluation;
   labels: Map<string, string>;
   onClose: () => void;
@@ -2162,15 +2188,17 @@ function EdgeSummary({
           ) : undefined}
           <ul className="divide-y divide-mist-200 dark:divide-mist-800">
             {mergeFlowRules(flow.rules).map((rule) => {
-              const source = evaluation.rules.find((r) => r.index === rule.ruleIndex);
+              const source = evaluation.rules.find(
+                (r) => r.section === rule.section && r.index === rule.ruleIndex,
+              );
               return (
                 <li
                   className="border-l-2 py-2 pl-2.5 text-xs"
-                  key={rule.ruleIndex}
+                  key={`${rule.section}[${rule.ruleIndex}]`}
                   style={{ borderColor: accentFor(flow) }}
                 >
                   <div className="flex items-center gap-2">
-                    <RuleBadge index={rule.ruleIndex} />
+                    <RuleBadge index={rule.ruleIndex} section={rule.section} />
                     {/*
                       Protocol only. This card lists the ports in full below,
                       and `summarisePorts` prints values rather than a count at
@@ -2184,6 +2212,7 @@ function EdgeSummary({
                       disabled={jumpDisabled}
                       onJump={onJump}
                       ruleIndex={rule.ruleIndex}
+                      section={rule.section}
                     />
                   </div>
                   {/*
@@ -2220,6 +2249,7 @@ function subnetRoutersFor(evaluation: AclEvaluation, id: string): string[] {
 }
 
 interface FlowRule {
+  section: RuleSection;
   ruleIndex: number;
   proto?: string;
   ports: PortRange[];
@@ -2232,15 +2262,17 @@ interface FlowRule {
  * card for each; the ports and matched tokens belong together.
  */
 function mergeFlowRules(rules: EdgeRule[]): FlowRule[] {
-  const byIndex = new Map<number, FlowRule>();
+  const byIndex = new Map<string, FlowRule>();
 
   for (const rule of rules) {
-    const existing = byIndex.get(rule.ruleIndex);
+    const key = `${rule.section}[${rule.ruleIndex}]`;
+    const existing = byIndex.get(key);
     if (existing) {
       existing.ports.push(...rule.ports);
       if (!existing.dstAliases.includes(rule.dstAlias)) existing.dstAliases.push(rule.dstAlias);
     } else {
-      byIndex.set(rule.ruleIndex, {
+      byIndex.set(key, {
+        section: rule.section,
         ruleIndex: rule.ruleIndex,
         proto: rule.proto,
         ports: [...rule.ports],
@@ -2249,7 +2281,7 @@ function mergeFlowRules(rules: EdgeRule[]): FlowRule[] {
     }
   }
 
-  return [...byIndex.values()].sort((a, b) => a.ruleIndex - b.ruleIndex);
+  return [...byIndex.values()].sort(compareRules);
 }
 
 /**
@@ -2291,11 +2323,13 @@ function JumpToRule({
   disabled,
   onJump,
   ruleIndex,
+  section,
   token,
 }: {
   disabled?: boolean;
-  onJump: (index: number, token?: string) => void;
+  onJump: JumpHandler;
   ruleIndex: number;
+  section: RuleSection;
   token?: string;
 }) {
   // Rendered as a plain icon rather than a disabled <button>: the tooltip's
@@ -2317,13 +2351,13 @@ function JumpToRule({
 
   return (
     <button
-      aria-label={`Show acls[${ruleIndex}] in the policy file`}
+      aria-label={`Show ${section}[${ruleIndex}] in the policy file`}
       className={cn(
         "shrink-0 rounded p-1 text-mist-500",
         "hover:bg-mist-100 hover:text-mist-700",
         "dark:hover:bg-mist-800 dark:hover:text-mist-300",
       )}
-      onClick={() => onJump(ruleIndex, token)}
+      onClick={() => onJump(section, ruleIndex, token)}
       title="Show this rule in the policy file"
       type="button"
     >
@@ -2706,7 +2740,7 @@ function FilterPanel({
 }
 
 /** A fixed anchor to scan down: every card starts with its rule id. */
-function RuleBadge({ index }: { index: number }) {
+function RuleBadge({ index, section }: { index: number; section: RuleSection }) {
   return (
     <span
       className={cn(
@@ -2714,7 +2748,7 @@ function RuleBadge({ index }: { index: number }) {
         "bg-mist-100 text-mist-600 dark:bg-mist-800 dark:text-mist-300",
       )}
     >
-      acls[{index}]
+      {section}[{index}]
     </span>
   );
 }
@@ -2840,15 +2874,16 @@ function overviewEdge(edge: AclEdge, state: OverviewEdgeState): Edge {
 }
 
 interface RuleGrouping {
+  section: RuleSection;
   ruleIndex: number;
   peers: string[];
   ports: PortRange[];
   proto?: string;
 }
 
-/** Collapse the edges touching `selected` into one entry per ACL rule. */
+/** Collapse the edges touching `selected` into one entry per rule. */
 function groupByRule(edges: AclEdge[], selected: string, dir: "out" | "in"): RuleGrouping[] {
-  const grouped = new Map<number, { peers: Set<string>; ports: PortRange[]; proto?: string }>();
+  const grouped = new Map<string, RuleGrouping & { peerSet: Set<string> }>();
 
   for (const edge of edges) {
     const matches = dir === "out" ? edge.src === selected : edge.dst === selected;
@@ -2856,29 +2891,28 @@ function groupByRule(edges: AclEdge[], selected: string, dir: "out" | "in"): Rul
     const peer = dir === "out" ? edge.dst : edge.src;
 
     for (const rule of edge.rules) {
-      const entry = grouped.get(rule.ruleIndex) ?? {
-        peers: new Set<string>(),
+      const key = `${rule.section}[${rule.ruleIndex}]`;
+      const entry = grouped.get(key) ?? {
+        section: rule.section,
+        ruleIndex: rule.ruleIndex,
+        peers: [],
+        peerSet: new Set<string>(),
         ports: [],
         proto: rule.proto,
       };
-      entry.peers.add(peer);
+      entry.peerSet.add(peer);
       for (const port of rule.ports) {
         if (!entry.ports.some((p) => p.start === port.start && p.end === port.end)) {
           entry.ports.push(port);
         }
       }
-      grouped.set(rule.ruleIndex, entry);
+      grouped.set(key, entry);
     }
   }
 
-  return [...grouped.entries()]
-    .map(([ruleIndex, entry]) => ({
-      ruleIndex,
-      peers: [...entry.peers],
-      ports: entry.ports,
-      proto: entry.proto,
-    }))
-    .sort((a, b) => a.ruleIndex - b.ruleIndex);
+  return [...grouped.values()]
+    .map(({ peerSet, ...entry }) => ({ ...entry, peers: [...peerSet] }))
+    .sort(compareRules);
 }
 
 interface NodeOptions {

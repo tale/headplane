@@ -3,6 +3,8 @@
 
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
 
+import type { RuleSection } from "./model";
+
 export interface RuleRange {
   /** Matches AclRule.index — position in the source array, skipped rules included. */
   index: number;
@@ -11,10 +13,10 @@ export interface RuleRange {
   end: number;
 }
 
-/** Offsets of every element of the top-level `acls` array; empty when there is none. */
-export function locateRules(policyText: string): RuleRange[] {
+/** Offsets of every element of a top-level rule array; empty when there is none. */
+export function locateRules(policyText: string, section: RuleSection = "acls"): RuleRange[] {
   const tree = parseTree(policyText, [], { allowTrailingComma: true });
-  const list = tree ? findNodeAtLocation(tree, ["acls"]) : undefined;
+  const list = tree ? findNodeAtLocation(tree, [section]) : undefined;
   if (list?.type !== "array") return [];
 
   return (list.children ?? []).map((child, index) => ({

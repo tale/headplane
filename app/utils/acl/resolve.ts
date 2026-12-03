@@ -7,6 +7,7 @@ import {
   type AclWarning,
   INTERNET,
   type NodeId,
+  type RuleSection,
   subnetNodeId,
 } from "./model";
 
@@ -34,10 +35,11 @@ export interface EvalContext {
   subnets: Map<NodeId, string>;
   warnings: AclWarning[];
   /**
-   * The rule being expanded, set by evaluate.ts as it walks acls[]. Alias
-   * resolution has no rule context of its own, but a warning without one
-   * cannot be located in the policy.
+   * The rule being expanded, set by evaluate.ts as it walks acls[] and
+   * grants[]. Alias resolution has no rule context of its own, but a warning
+   * without one cannot be located in the policy.
    */
+  section?: RuleSection;
   ruleIndex?: number;
 }
 
@@ -46,7 +48,7 @@ export interface EvalContext {
  * against the specific token at fault where there is one.
  */
 function warn(ctx: EvalContext, message: string, token?: string): void {
-  ctx.warnings.push({ message, ruleIndex: ctx.ruleIndex, token });
+  ctx.warnings.push({ message, section: ctx.section, ruleIndex: ctx.ruleIndex, token });
 }
 
 export function buildContext(policy: AclPolicy, nodes: AclNode[]): EvalContext {

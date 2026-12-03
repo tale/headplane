@@ -28,9 +28,10 @@ export function evaluatePolicy(policyText: string, nodes: AclNode[]): AclEvaluat
   const edgeMap = new Map<string, AclEdge>();
   let truncated = false;
 
-  for (const rule of policy.acls) {
+  for (const rule of [...policy.acls, ...policy.grants]) {
     // Alias resolution reports problems against whichever rule is current, so
     // a warning can be traced back to the line that caused it.
+    ctx.section = rule.section;
     ctx.ruleIndex = rule.index;
     // src cannot contain autogroup:self/internet — expanded once.
     const srcIds = new Set<NodeId>();
@@ -49,8 +50,9 @@ export function evaluatePolicy(policyText: string, nodes: AclNode[]): AclEvaluat
             continue;
           }
           addEdge(edgeMap, srcId, dstId, {
+            section: rule.section,
             ruleIndex: rule.index,
-            proto: rule.proto,
+            proto: dst.proto ?? rule.proto,
             ports: dst.ports,
             dstAlias: dst.alias,
           });
@@ -60,6 +62,7 @@ export function evaluatePolicy(policyText: string, nodes: AclNode[]): AclEvaluat
   }
 
   if (truncated) {
+    ctx.section = undefined;
     ctx.ruleIndex = undefined;
     ctx.warnings.push({
       message: `This policy produces more than ${MAX_EDGES.toLocaleString()} flows; the map shows the first ${MAX_EDGES.toLocaleString()} only. Narrow a wildcard rule to see the rest.`,
@@ -71,7 +74,7 @@ export function evaluatePolicy(policyText: string, nodes: AclNode[]): AclEvaluat
   const expansions = staticExpansions(ctx);
   return {
     edges,
-    rules: policy.acls,
+    rules: [...policy.acls, ...policy.grants],
     subnets: subnetInfos(ctx),
     reachOut: adjacency(edges, (e) => [e.src, e.dst]),
     reachIn: adjacency(edges, (e) => [e.dst, e.src]),
@@ -84,7 +87,7 @@ export function evaluatePolicy(policyText: string, nodes: AclNode[]): AclEvaluat
 function dedupeWarnings(warnings: AclWarning[]): AclWarning[] {
   const seen = new Map<string, AclWarning>();
   for (const warning of warnings) {
-    const key = `${warning.ruleIndex ?? "-"}:${warning.message}`;
+    const key = `${warning.section ?? "-"}:${warning.ruleIndex ?? "-"}:${warning.message}`;
     if (!seen.has(key)) seen.set(key, warning);
   }
   return [...seen.values()];
@@ -130,11 +133,13 @@ function staticExpansions(ctx: EvalContext): Map<string, NodeId[]> {
     if (out.has(alias)) return;
     out.set(alias, [...expandAlias(alias, ctx, { side })]);
   };
-  for (const rule of ctx.policy.acls) {
+  for (const rule of [...ctx.policy.acls, ...ctx.policy.grants]) {
+    ctx.section = rule.section;
     ctx.ruleIndex = rule.index;
     for (const a of rule.src) if (!isRelational(a)) record(a, "src");
     for (const d of rule.dst) if (!isRelational(d.alias)) record(d.alias, "dst");
   }
+  ctx.section = undefined;
   ctx.ruleIndex = undefined;
   return out;
 }

@@ -84,7 +84,19 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 }) => {
   if (formMethod !== undefined) return defaultShouldRevalidate;
 
-  const uiParams = ["node", "flow", "edge", "tab", "rule", "token", "only", "hide", "qoff", "anim"];
+  const uiParams = [
+    "node",
+    "flow",
+    "edge",
+    "tab",
+    "rule",
+    "section",
+    "token",
+    "only",
+    "hide",
+    "qoff",
+    "anim",
+  ];
   const mapParamsChanged = uiParams.some(
     (param) => currentUrl.searchParams.get(param) !== nextUrl.searchParams.get(param),
   );
@@ -132,12 +144,13 @@ export default function Page({
 
   const ruleRaw = searchParams.get("rule");
   const tokenParam = searchParams.get("token");
+  const sectionParam = searchParams.get("section") === "grants" ? "grants" : "acls";
   const ruleParam = Number(ruleRaw);
   const highlight = useMemo(() => {
     if (ruleRaw === null || !Number.isInteger(ruleParam)) return undefined;
     const buffer = bufferRef.current;
     try {
-      const rule = locateRules(buffer).find((range) => range.index === ruleParam);
+      const rule = locateRules(buffer, sectionParam).find((range) => range.index === ruleParam);
       if (!rule) return undefined;
       // Narrow to the offending token when one was named; fall back to the
       // whole rule if it cannot be found, e.g. after an edit moved it.
@@ -147,7 +160,7 @@ export default function Page({
       // Scanning someone else's policy should never take the page down.
       return undefined;
     }
-  }, [ruleRaw, ruleParam, tokenParam]);
+  }, [ruleRaw, ruleParam, sectionParam, tokenParam]);
 
   const selectTab = (next: string | number) => {
     setSearchParams(
@@ -158,6 +171,7 @@ export default function Page({
         else params.set("tab", String(next));
         // A highlight belongs to one visit to the editor, not to the tab.
         params.delete("rule");
+        params.delete("section");
         params.delete("token");
         return params;
       },
@@ -316,7 +330,7 @@ export default function Page({
               highlight={highlight}
               // Identifies the jump itself: it changes when you ask for a
               // different rule or token, and not when you edit the buffer.
-              highlightKey={`${ruleRaw ?? ""}:${tokenParam ?? ""}`}
+              highlightKey={`${sectionParam}:${ruleRaw ?? ""}:${tokenParam ?? ""}`}
               isDisabled={disabled}
               onChange={setCodePolicy}
               value={codePolicy}

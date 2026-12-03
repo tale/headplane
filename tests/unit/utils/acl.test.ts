@@ -788,4 +788,92 @@ describe("ACL evaluator", () => {
       expect(isSubnetNodeId(INTERNET)).toBe(false);
     });
   });
+
+  describe("grants", () => {
+    function grantsOf(...grants: string[]): string {
+      return `{ "grants": [ ${grants.join(",")} ] }`;
+    }
+
+    test("a grant draws edges with the protocol and ports of its ip entries", () => {
+      const { edges } = evaluatePolicy(
+        grantsOf(`{ "src": ["alice"], "dst": ["tag:web"], "ip": ["tcp:443", "udp:53"] }`),
+        NODES,
+      );
+
+      const edge = edges.find((e) => e.src === "1" && e.dst === "4");
+      expect(edge?.rules).toEqual([
+        {
+          section: "grants",
+          ruleIndex: 0,
+          proto: "tcp",
+          ports: [{ start: 443, end: 443 }],
+          dstAlias: "tag:web",
+        },
+        {
+          section: "grants",
+          ruleIndex: 0,
+          proto: "udp",
+          ports: [{ start: 53, end: 53 }],
+          dstAlias: "tag:web",
+        },
+      ]);
+    });
+
+    test("acls and grants both contribute, each keeping its own index", () => {
+      const { edges } = evaluatePolicy(
+        `{
+          "acls": [ { "action": "accept", "src": ["alice"], "dst": ["tag:web:80"] } ],
+          "grants": [ { "src": ["alice"], "dst": ["tag:web"], "ip": ["*"] } ]
+        }`,
+        NODES,
+      );
+
+      const edge = edges.find((e) => e.src === "1" && e.dst === "4");
+      expect(edge?.rules.map((r) => `${r.section}[${r.ruleIndex}]`)).toEqual([
+        "acls[0]",
+        "grants[0]",
+      ]);
+      expect(edge?.rules[1].proto).toBeUndefined();
+      expect(edge?.rules[1].ports).toEqual([{ start: 0, end: 65535 }]);
+    });
+
+    test("an app-only grant permits no network traffic", () => {
+      const { edges } = evaluatePolicy(
+        grantsOf(`{ "src": ["*"], "dst": ["*"], "app": { "example.com/cap/foo": [{}] } }`),
+        NODES,
+      );
+      expect(edges).toEqual([]);
+    });
+
+    test("an ip entry Headscale would reject is skipped, never widened", () => {
+      const { edges, warnings } = evaluatePolicy(
+        grantsOf(`{ "src": ["alice"], "dst": ["tag:web"], "ip": ["tcp:22,80", "tcp:http"] }`),
+        NODES,
+      );
+
+      expect(edges).toEqual([]);
+      expect(warnings.filter((w) => w.section === "grants" && w.ruleIndex === 0)).toHaveLength(2);
+    });
+
+    test("autogroup:self in a grant stays within each owner", () => {
+      const found = pairs(
+        grantsOf(`{ "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"] }`),
+      );
+      expect([...found].sort()).toEqual(["1>2", "2>1"]);
+    });
+
+    test("alias warnings point at the grant that caused them", () => {
+      const policy = `{
+        "acls": [ { "action": "accept", "src": ["alice"], "dst": ["tag:web:80"] } ],
+        "grants": [ { "src": ["nobody"], "dst": ["tag:web"], "ip": ["*"] } ]
+      }`;
+      const warning = evaluatePolicy(policy, NODES).warnings.find((w) =>
+        /Unresolved/.test(w.message),
+      );
+      expect(warning).toMatchObject({ section: "grants", ruleIndex: 0 });
+
+      const [range] = locateRules(policy, "grants");
+      expect(policy.slice(range.start, range.end)).toContain('"nobody"');
+    });
+  });
 });

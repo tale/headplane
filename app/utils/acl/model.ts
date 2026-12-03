@@ -9,6 +9,7 @@
 //   tagOwners  -> who may assign a tag (NOT used for reachability, kept for UI)
 //   hosts      -> named CIDR/IP aliases                ("server": "100.64.0.1/32")
 //   acls[]     -> directional accept rules (src -> dst:ports over proto)
+//   grants[]   -> src -> dst over `ip` protocol:ports; `app` capabilities are ignored
 
 export type NodeId = string;
 
@@ -31,15 +32,20 @@ export interface PortRange {
 
 export type Protocol = "tcp" | "udp" | "icmp" | "sctp" | string;
 
+/** The policy array a rule lives in; rule indexes count within it. */
+export type RuleSection = "acls" | "grants";
+
 /** One dst token split into its alias and its port spec. */
 export interface DstEntry {
   alias: string; // "tag:web"        (everything before the final ":")
   ports: PortRange[]; // parsed from ":22,80-90" or ":*"
   raw: string; // original token, for display / debugging
+  proto?: Protocol; // grants carry the protocol per `ip` entry
 }
 
 export interface AclRule {
-  index: number; // position in acls[]; the back-reference an edge carries
+  section: RuleSection;
+  index: number; // position in its section; the back-reference an edge carries
   action: "accept"; // Headscale v2 only supports accept in acls[]
   src: string[]; // raw src aliases (unexpanded)
   dst: DstEntry[];
@@ -51,12 +57,15 @@ export interface AclPolicy {
   tagOwners: Record<string, string[]>;
   hosts: Record<string, string>;
   acls: AclRule[];
+  /** Network part of `grants`, one dst entry per alias and `ip` spec. */
+  grants: AclRule[];
 }
 
 // --- Evaluation output -----------------------------------------------------
 
 /** Why a given (src -> dst) edge exists: which rule + what it permits. */
 export interface EdgeRule {
+  section: RuleSection;
   ruleIndex: number;
   proto?: Protocol;
   ports: PortRange[];
@@ -115,6 +124,7 @@ export interface AclEdge {
  */
 export interface AclWarning {
   message: string;
+  section?: RuleSection;
   ruleIndex?: number;
   /**
    * The offending text as it appears in the policy, so the UI can highlight
@@ -128,7 +138,7 @@ export interface AclEvaluation {
   /**
    * The parsed rules, so the UI can show rule text next to an edge or node.
    * Indexed by position in the source policy — skipped (non-accept) rules are
-   * absent, so look rules up by `.index`, not by array position.
+   * absent, so look rules up by `.section` and `.index`, not by array position.
    */
   rules: AclRule[];
   /** Off-mesh subnets that appeared as a dst; the map draws these as nodes. */
