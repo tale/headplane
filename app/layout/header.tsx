@@ -21,6 +21,7 @@ export interface HeaderProps {
     email?: string;
     username?: string;
     picture?: string;
+    isLinked?: boolean;
   };
   access: {
     ui: boolean;
@@ -156,6 +157,9 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                   )}
                 </div>
               </MenuItem>
+              {user.isLinked && (
+                <MenuItem onClick={() => navigate("/profile")}>Edit profile</MenuItem>
+              )}
               <MenuSeparator />
               {colorSchemes.map(({ value, label, icon: Icon }) => (
                 <MenuItem

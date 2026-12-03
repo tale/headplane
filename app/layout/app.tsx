@@ -55,6 +55,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     const user = isUserPrincipal(principal)
       ? {
           email: principal.profile.email,
+          isLinked: Boolean(principal.user.headscaleUserId),
           name: principal.profile.name,
           picture: principal.profile.picture,
           subject: principal.user.subject,

@@ -57,4 +57,33 @@ describe("Headscale API path encoding", () => {
       },
     ]);
   });
+
+  test("patches only the profile fields of one user on the v0 API", async () => {
+    const { calls, transport } = createTransportRecorder();
+
+    await makeUserApi(transport, capabilities, "api-key").update("../5", {
+      displayName: "",
+      profilePicUrl: "https://example.com/me.png",
+    });
+
+    expect(calls).toEqual([
+      {
+        method: "PATCH",
+        path: "headscale/v0/users/..%2F5",
+        apiKey: "api-key",
+        body: { displayName: "", profilePicUrl: "https://example.com/me.png" },
+      },
+    ]);
+  });
+});
+
+describe("usersCanBeUpdated", () => {
+  test("needs Headscale 0.30.0 or a build newer than any release", () => {
+    const supports = (version: string) =>
+      capabilitiesFor(parseServerVersion(version)).usersCanBeUpdated;
+
+    expect(supports("0.29.8")).toBe(false);
+    expect(supports("0.30.0-beta.1")).toBe(true);
+    expect(supports("v0.0.0-20261202120000-7fa88734abcd")).toBe(true);
+  });
 });
