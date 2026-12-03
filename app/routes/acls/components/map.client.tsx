@@ -1179,7 +1179,7 @@ export function ReachabilityMap({
         policy nor the draft would be worse than either.
       */}
       {unsaved ? (
-        <p className="rounded-md border border-yellow-500/40 bg-yellow-500/5 px-3 py-2 text-xs">
+        <p className="border-warn/40 bg-warn-subtle rounded-md border px-3 py-2 text-xs">
           You have unsaved changes. This map shows the <strong>saved</strong> policy — what
           Headscale is enforcing now. Save to see your edits reflected here.
         </p>
@@ -1217,13 +1217,8 @@ export function ReachabilityMap({
               className={cn(
                 "rounded-md border px-2.5 py-1 text-xs transition-colors",
                 active
-                  ? cn(
-                      "font-medium",
-                      accent
-                        ? undefined
-                        : "border-mist-400 bg-mist-100 dark:border-mist-600 dark:bg-mist-800",
-                    )
-                  : "border-transparent text-mist-500 hover:bg-mist-100 dark:hover:bg-mist-900",
+                  ? cn("font-medium", accent ? undefined : "border-line-strong bg-subtle")
+                  : "border-transparent text-muted hover:bg-hover",
               )}
               key={value}
               onClick={() => {
@@ -1241,7 +1236,7 @@ export function ReachabilityMap({
             </button>
           );
         })}
-        <span className="ml-2 text-xs text-mist-500">
+        <span className="text-muted ml-2 text-xs">
           {selectedNode === null
             ? direction === "all"
               ? "Hover a node to highlight its flows, or click to focus on it"
@@ -1252,7 +1247,7 @@ export function ReachabilityMap({
 
       <div className="flex flex-col gap-3 lg:flex-row" ref={layoutRef}>
         <div
-          className="flex-1 overflow-hidden rounded-md border border-mist-200 dark:border-mist-800"
+          className="border-line flex-1 overflow-hidden rounded-md border"
           style={{ height: mapHeight ?? MAP_HEIGHT }}
         >
           <ReactFlow
@@ -1411,15 +1406,14 @@ export function ReachabilityMap({
               <div
                 className={cn(
                   "mb-2.5 grid grid-cols-[auto_auto_auto] items-center gap-x-3 gap-y-1",
-                  "rounded-md border border-mist-200 bg-mist-50/85 px-2 py-1.5 text-xs",
-                  "dark:border-mist-800 dark:bg-mist-950/85",
+                  "rounded-md border border-line bg-surface/85 px-2 py-1.5 text-xs",
                 )}
               >
                 <Legend colour={ACCENT.selected}>Selected</Legend>
                 <Legend colour={ACCENT.out}>Can reach</Legend>
                 <Legend colour={ACCENT.in}>Reached by</Legend>
                 <Legend colour={ACCENT.both}>Both ways</Legend>
-                <span className="col-span-2 whitespace-nowrap text-mist-500">
+                <span className="text-muted col-span-2 whitespace-nowrap">
                   Dashed = Internet or subnet
                 </span>
               </div>
@@ -1428,7 +1422,7 @@ export function ReachabilityMap({
         </div>
 
         <aside
-          className="shrink-0 overflow-y-auto rounded-md border border-mist-200 p-3 lg:w-80 dark:border-mist-800"
+          className="border-line shrink-0 overflow-y-auto rounded-md border p-3 lg:w-80"
           style={{ maxHeight: mapHeight ?? MAP_HEIGHT }}
         >
           <Summary
@@ -1452,7 +1446,7 @@ export function ReachabilityMap({
       </div>
 
       {evaluation.warnings.length > 0 ? (
-        <div className="rounded-md border border-yellow-500/40 bg-yellow-500/5 p-3 text-sm">
+        <div className="border-warn/40 bg-warn-subtle rounded-md border p-3 text-sm">
           <div className="mb-1 flex items-center gap-2 font-medium">
             <CircleAlert className="size-4" />
             <span>
@@ -1460,7 +1454,7 @@ export function ReachabilityMap({
               {evaluation.warnings.length === 1 ? "" : "s"}
             </span>
           </div>
-          <ul className="space-y-0.5 text-mist-600 dark:text-mist-400">
+          <ul className="text-muted space-y-0.5">
             {evaluation.warnings.map((warning) => (
               <li
                 className="flex items-start gap-1.5"
@@ -1548,8 +1542,7 @@ function FlowNode({ id, data }: NodeProps) {
         <button
           className={cn(
             "-top-2.5 -right-2.5 absolute hidden rounded border p-1 opacity-0 transition-opacity",
-            "border-mist-300 bg-mist-50 text-mist-600 shadow-sm hover:text-mist-900",
-            "dark:border-mist-700 dark:bg-mist-900 dark:text-mist-300 dark:hover:text-mist-100",
+            "border-line-strong bg-raised text-muted shadow-sm hover:text-fg",
             "group-hover:flex group-hover:opacity-100",
           )}
           onClick={(event) => {
@@ -1865,7 +1858,7 @@ function Summary({
 
   if (!subject) {
     return (
-      <p className="text-sm text-mist-500">
+      <p className="text-muted text-sm">
         Select a node to see which rules apply to it, or an edge to see what permits that flow.
       </p>
     );
@@ -1926,14 +1919,14 @@ function NodeSummary({
     <div className="flex flex-col gap-3 text-sm">
       <div>
         <h3 className="font-medium break-words">{labels.get(selected) ?? selected}</h3>
-        <p className="text-xs text-mist-500">
+        <p className="text-muted text-xs">
           {node && isUserNodeId(node.id) ? "User" : undefined}
           {node?.user && !isUserNodeId(node.id) ? `Owned by ${node.user}` : undefined}
           {node?.user && node.tags.length > 0 ? " · " : undefined}
           {node && node.tags.length > 0 ? node.tags.join(", ") : undefined}
           {!node ? "Not a machine" : undefined}
         </p>
-        <p className="mt-1 text-xs text-mist-500">
+        <p className="text-muted mt-1 text-xs">
           Reaches {evaluation.reachOut.get(selected)?.length ?? 0} · reached by{" "}
           {evaluation.reachIn.get(selected)?.length ?? 0}
         </p>
@@ -1961,7 +1954,7 @@ function NodeSummary({
       />
 
       {outbound.length === 0 && inbound.length === 0 ? (
-        <p className="text-xs text-mist-500">
+        <p className="text-muted text-xs">
           {hiddenByFilter
             ? "Every machine this node talks to is filtered out."
             : direction === "all"
@@ -2062,14 +2055,14 @@ function BetweenSummary({
     <div className="flex flex-col gap-3 text-sm">
       <div>
         <h3 className="font-medium">{chosen.size} machines selected</h3>
-        <p className="text-xs text-mist-500">{[...chosen].map(name).join(", ")}</p>
+        <p className="text-muted text-xs">{[...chosen].map(name).join(", ")}</p>
       </div>
 
       {ordered.length === 0 ? (
         // Said out loud, because the map is still full of lines: those run to
         // machines outside the selection, and a blank column here would read
         // as the panel having broken rather than as an answer.
-        <p className="text-xs text-mist-500">
+        <p className="text-muted text-xs">
           {selected
             ? `No policy connects ${name(selected)} to the other selected machines.`
             : "No policy connects the selected machines. Their traffic all goes elsewhere — remove one to see what it talks to."}
@@ -2079,9 +2072,9 @@ function BetweenSummary({
           <h4 className="mb-1 flex items-center gap-1.5 text-xs font-medium">
             <span className="size-2 rounded-full" style={{ background: ACCENT.selected }} />
             {selected ? `Flows with ${name(selected)}` : "Flows between them"}
-            <span className="text-mist-500">({ordered.length})</span>
+            <span className="text-muted">({ordered.length})</span>
           </h4>
-          <ul className="divide-y divide-mist-200 dark:divide-mist-800">
+          <ul className="divide-line divide-y">
             {ordered.map((flow) => {
               // Direction only means something against a reference point, so
               // the rails stay neutral in the overview, where none exists.
@@ -2098,8 +2091,8 @@ function BetweenSummary({
                   key={`${flow.src}->${flow.dst}`}
                   style={{ borderColor: accent }}
                 >
-                  <p className="break-words text-mist-900 dark:text-mist-100">
-                    {name(flow.src)} <span className="text-mist-500">→</span> {name(flow.dst)}
+                  <p className="text-fg break-words">
+                    {name(flow.src)} <span className="text-muted">→</span> {name(flow.dst)}
                   </p>
                   {/* Its rules in succession underneath, which is the shape of
                       the question: this flow, permitted by these. */}
@@ -2110,7 +2103,7 @@ function BetweenSummary({
                         key={`${rule.section}[${rule.ruleIndex}]`}
                       >
                         <RuleBadge index={rule.ruleIndex} section={rule.section} />
-                        <span className="ml-auto truncate font-mono text-mist-500">
+                        <span className="text-muted ml-auto truncate font-mono">
                           {rule.proto ?? "any"} · {summarisePorts(rule.ports)}
                         </span>
                         <JumpToRule
@@ -2168,7 +2161,7 @@ function RuleGroup({
       <h4 className="mb-1 flex items-center gap-1.5 text-xs font-medium">
         <span className="size-2 rounded-full" style={{ background: accent }} />
         {title}
-        <span className="text-mist-500">({visible.length})</span>
+        <span className="text-muted">({visible.length})</span>
       </h4>
       {/*
         A rail instead of a box. Six boxed cards in a narrow column is 24 border
@@ -2178,7 +2171,7 @@ function RuleGroup({
         The rule's own src → dst text is deliberately absent here: when scanning
         many rules it was noise, and the magnifying glass goes to the source.
       */}
-      <ul className="divide-y divide-mist-200 dark:divide-mist-800">
+      <ul className="divide-line divide-y">
         {visible.map((group) => (
           <li
             className="border-l-2 py-2 pl-2.5 text-xs"
@@ -2187,7 +2180,7 @@ function RuleGroup({
           >
             <div className="flex items-center gap-2">
               <RuleBadge index={group.ruleIndex} section={group.section} />
-              <span className="ml-auto truncate font-mono text-mist-500">
+              <span className="text-muted ml-auto truncate font-mono">
                 {group.proto ?? "any"} · {summarisePorts(group.ports)}
               </span>
               <JumpToRule
@@ -2256,7 +2249,7 @@ function EdgeSummary({
       {flows.map((flow) => (
         <div className="mb-3 last:mb-0" key={edgeId(flow)}>
           {twoWay ? (
-            <h4 className="mb-1 flex items-center gap-1.5 font-mono text-xs break-words text-mist-500">
+            <h4 className="text-muted mb-1 flex items-center gap-1.5 font-mono text-xs break-words">
               <span
                 className="size-2 shrink-0 rounded-full"
                 style={{ background: accentFor(flow) }}
@@ -2264,7 +2257,7 @@ function EdgeSummary({
               {name(flow.src)} → {name(flow.dst)}
             </h4>
           ) : undefined}
-          <ul className="divide-y divide-mist-200 dark:divide-mist-800">
+          <ul className="divide-line divide-y">
             {mergeFlowRules(flow.rules).map((rule) => {
               const source = evaluation.rules.find(
                 (r) => r.section === rule.section && r.index === rule.ruleIndex,
@@ -2283,7 +2276,7 @@ function EdgeSummary({
                       three or fewer — so a short rule said "any · 9200, 9300,
                       9980" and then said it again two lines down.
                     */}
-                    <span className="ml-auto truncate font-mono text-mist-500">
+                    <span className="text-muted ml-auto truncate font-mono">
                       {rule.proto ?? "any"}
                     </span>
                     <JumpToRule
@@ -2300,7 +2293,7 @@ function EdgeSummary({
                     other pairs.
                   */}
                   {source ? (
-                    <p className="mt-1 font-mono break-words text-mist-500">
+                    <p className="text-muted mt-1 font-mono break-words">
                       {source.src.join(", ")} → {rule.dstAliases.join(", ")}
                     </p>
                   ) : undefined}
@@ -2310,7 +2303,7 @@ function EdgeSummary({
             })}
           </ul>
           {isSubnetNodeId(flow.dst) ? (
-            <p className="mt-2 text-xs text-mist-500">
+            <p className="text-muted mt-2 text-xs">
               {subnetRoutersFor(evaluation, flow.dst).length > 0
                 ? `Routed by ${subnetRoutersFor(evaluation, flow.dst).map(name).join(", ")}`
                 : "No machine advertises an approved route covering this subnet."}
@@ -2377,11 +2370,11 @@ function PortList({ ports }: { ports: PortRange[] }) {
   if (tokens.length === 0) return null;
 
   return (
-    <p className="mt-1 font-mono break-words text-mist-900 dark:text-mist-100">
+    <p className="text-fg mt-1 font-mono break-words">
       {shown.join(", ")}
       {hidden > 0 ? (
         <button
-          className="ml-1 rounded font-sans text-mist-500 underline underline-offset-2 hover:text-mist-700 dark:hover:text-mist-300"
+          className="text-muted hover:text-fg ml-1 rounded font-sans underline underline-offset-2"
           onClick={() => setExpanded((current) => !current)}
           type="button"
         >
@@ -2419,7 +2412,7 @@ function JumpToRule({
         <span
           aria-disabled="true"
           aria-label="Show in the policy file — save or discard first"
-          className="shrink-0 cursor-not-allowed rounded p-1 text-mist-300 dark:text-mist-700"
+          className="text-faint shrink-0 cursor-not-allowed rounded p-1"
         >
           <Search className="size-3.5" />
         </span>
@@ -2430,11 +2423,7 @@ function JumpToRule({
   return (
     <button
       aria-label={`Show ${section}[${ruleIndex}] in the policy file`}
-      className={cn(
-        "shrink-0 rounded p-1 text-mist-500",
-        "hover:bg-mist-100 hover:text-mist-700",
-        "dark:hover:bg-mist-800 dark:hover:text-mist-300",
-      )}
+      className={cn("shrink-0 rounded p-1 text-muted", "hover:bg-hover hover:text-fg")}
       onClick={() => onJump(section, ruleIndex, token)}
       title="Show this rule in the policy file"
       type="button"
@@ -2468,14 +2457,12 @@ function IconButton({
     // Opts back in: the panel wrapping these is pointer-events-none so its
     // empty area stays part of the map.
     "pointer-events-auto flex items-center rounded-md border p-1.5",
-    active
-      ? "border-indigo-400/60 bg-indigo-500/10 text-indigo-500 dark:border-indigo-500/50 dark:text-indigo-400"
-      : "border-mist-200 bg-mist-50/85 dark:border-mist-800 dark:bg-mist-950/85",
+    active ? "border-accent/60 bg-accent-subtle text-accent" : "border-line bg-surface/85",
   );
 
   if (disabled) {
     return (
-      <span aria-disabled className={cn(shell, "text-mist-400 dark:text-mist-600")} title={label}>
+      <span aria-disabled className={cn(shell, "text-faint")} title={label}>
         {children}
       </span>
     );
@@ -2484,10 +2471,7 @@ function IconButton({
   return (
     <button
       aria-label={label}
-      className={cn(
-        shell,
-        active ? "hover:bg-indigo-500/20" : "hover:bg-mist-100 dark:hover:bg-mist-900",
-      )}
+      className={cn(shell, active ? "hover:bg-accent/20" : "hover:bg-hover")}
       onClick={onClick}
       title={label}
       type="button"
@@ -2637,7 +2621,7 @@ function FilterPanel({
 
   const row = (item: FilterItem) => (
     <label
-      className="flex cursor-pointer items-start gap-2 rounded px-1 py-0.5 hover:bg-mist-100 dark:hover:bg-mist-800"
+      className="hover:bg-hover flex cursor-pointer items-start gap-2 rounded px-1 py-0.5"
       key={item.id}
     >
       <input
@@ -2649,7 +2633,7 @@ function FilterPanel({
       <span className="min-w-0">
         <span className="block truncate">{item.label}</span>
         {item.detail ? (
-          <span className="block truncate text-[11px] text-mist-500">{item.detail}</span>
+          <span className="text-muted block truncate text-[11px]">{item.detail}</span>
         ) : undefined}
       </span>
     </label>
@@ -2660,8 +2644,8 @@ function FilterPanel({
       <button
         className={cn(
           "pointer-events-auto flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
-          "border-mist-200 bg-mist-50/85 dark:border-mist-800 dark:bg-mist-950/85",
-          "hover:bg-mist-100 dark:hover:bg-mist-900",
+          "border-line bg-surface/85",
+          "hover:bg-hover",
         )}
         onClick={() => onOpenChange(true)}
         type="button"
@@ -2669,7 +2653,7 @@ function FilterPanel({
         <ListFilter className="size-3.5" />
         Filter
         {chosen.size > 0 ? (
-          <span className={cn("rounded px-1", suspended ? "text-mist-500" : "text-indigo-500")}>
+          <span className={cn("rounded px-1", suspended ? "text-muted" : "text-accent")}>
             {chosen.size}
           </span>
         ) : undefined}
@@ -2681,7 +2665,7 @@ function FilterPanel({
     <div
       className={cn(
         "pointer-events-auto relative flex flex-col gap-1.5 rounded-md border p-2 text-xs",
-        "border-mist-200 bg-mist-50/95 dark:border-mist-800 dark:bg-mist-950/95",
+        "border-line bg-surface/95",
         // Sized to the longest name and tag list so nothing truncates at rest,
         // floored so a short roster is not cramped and ceilinged so one long
         // tag cannot take the canvas. Only until the first drag.
@@ -2692,10 +2676,10 @@ function FilterPanel({
       style={size ?? undefined}
     >
       <div className="flex items-center gap-1.5">
-        <Search className="size-3.5 shrink-0 text-mist-500" />
+        <Search className="text-muted size-3.5 shrink-0" />
         <input
           aria-label="Search machines"
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-mist-500"
+          className="placeholder:text-faint min-w-0 flex-1 bg-transparent outline-none"
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Name, tag, owner or IP"
           value={search}
@@ -2708,7 +2692,7 @@ function FilterPanel({
             selection behind it. */}
         <button
           aria-label={search.length > 0 ? "Clear the search" : "Close the filter"}
-          className="shrink-0 rounded p-0.5 text-mist-500 hover:text-mist-700 dark:hover:text-mist-300"
+          className="text-muted hover:text-fg shrink-0 rounded p-0.5"
           onClick={() => {
             if (search.length > 0) setSearch("");
             else onOpenChange(false);
@@ -2721,14 +2705,14 @@ function FilterPanel({
       </div>
 
       {hits.length > 0 ? (
-        <div className="flex items-center justify-between gap-2 text-[11px] text-mist-500">
+        <div className="text-muted flex items-center justify-between gap-2 text-[11px]">
           <span>
             {hits.length} {hits.length === 1 ? "match" : "matches"}
           </span>
           {/* One call, not a loop of single toggles: each of those would read
               the same stale `chosen` and only the last would survive. */}
           <button
-            className="rounded underline underline-offset-2 hover:text-mist-700 dark:hover:text-mist-300"
+            className="hover:text-fg rounded underline underline-offset-2"
             onClick={() =>
               onToggleMany(
                 hits.map((item) => item.id),
@@ -2750,9 +2734,9 @@ function FilterPanel({
       <div className={cn("overflow-y-auto", size === null ? "max-h-80" : "min-h-0 flex-1")}>
         {picked.length > 0 ? (
           <>
-            <p className="px-1 py-0.5 text-[11px] text-mist-500">Selected ({picked.length})</p>
+            <p className="text-muted px-1 py-0.5 text-[11px]">Selected ({picked.length})</p>
             {picked.map(row)}
-            <hr className="my-1 border-mist-200 dark:border-mist-800" />
+            <hr className="border-line my-1" />
           </>
         ) : undefined}
 
@@ -2781,21 +2765,21 @@ function FilterPanel({
 
         {restExtras.length > 0 ? (
           <>
-            <p className="px-1 py-0.5 text-[11px] text-mist-500">Internet &amp; subnets</p>
+            <p className="text-muted px-1 py-0.5 text-[11px]">Internet &amp; subnets</p>
             {restExtras.map(row)}
           </>
         ) : undefined}
 
         {picked.length === 0 && restMachines.length === 0 && restExtras.length === 0 ? (
-          <p className="px-1 py-1 text-mist-500">Nothing matches “{search}”.</p>
+          <p className="text-muted px-1 py-1">Nothing matches “{search}”.</p>
         ) : undefined}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-mist-200 pt-1.5 dark:border-mist-800">
+      <div className="border-line flex items-center justify-between gap-2 border-t pt-1.5">
         {/* Says so plainly: suspended is the state in which none of the filter
             controls below do anything, and a bare count does not hint at it.
             Suspending and clearing themselves live in the toolbar now. */}
-        <span className="text-mist-500">
+        <span className="text-muted">
           {chosen.size === 0
             ? "Showing all"
             : suspended
@@ -2807,7 +2791,7 @@ function FilterPanel({
       {/* Hiding moved out to the toolbar beside suspend and clear — all three
           act on the filter as a whole. What is left here only changes how the
           map is drawn, never what it contains. */}
-      <div className="flex flex-col gap-1 text-mist-500">
+      <div className="text-muted flex flex-col gap-1">
         <label
           className="flex cursor-pointer items-center gap-1.5"
           title="Keep every line moving, not just the ones you point at or pick"
@@ -2830,7 +2814,7 @@ function FilterPanel({
         aria-label="Resize the filter panel"
         className={cn(
           "absolute right-0.5 bottom-0.5 size-3 cursor-nwse-resize rounded-xs",
-          "border-mist-400 border-r-2 border-b-2 opacity-40 hover:opacity-80 dark:border-mist-600",
+          "border-line-strong border-r-2 border-b-2 opacity-40 hover:opacity-80",
         )}
         onPointerDown={onResizeStart}
         title="Drag to resize"
@@ -2844,10 +2828,7 @@ function FilterPanel({
 function RuleBadge({ index, section }: { index: number; section: RuleSection }) {
   return (
     <span
-      className={cn(
-        "shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px]",
-        "bg-mist-100 text-mist-600 dark:bg-mist-800 dark:text-mist-300",
-      )}
+      className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px]", "bg-subtle text-muted")}
     >
       {section}[{index}]
     </span>
@@ -2873,11 +2854,11 @@ function PeerList({ label, names }: { label: string; names: string[] }) {
         so the two kinds of value in a card are told apart at a glance rather
         than read.
       */}
-      <span className="text-mist-500">{label} </span>
-      <span className="text-mist-900 dark:text-mist-100">{shown.join(", ")}</span>
+      <span className="text-muted">{label} </span>
+      <span className="text-fg">{shown.join(", ")}</span>
       {hidden > 0 ? (
         <button
-          className="ml-1 rounded text-mist-500 underline underline-offset-2 hover:text-mist-700 dark:hover:text-mist-300"
+          className="text-muted hover:text-fg ml-1 rounded underline underline-offset-2"
           onClick={() => setExpanded((current) => !current)}
           type="button"
         >
@@ -3141,12 +3122,9 @@ function Legend({ colour, children }: { colour: string; children: React.ReactNod
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className="rounded-md border border-mist-200 dark:border-mist-800"
-      style={{ height: MAP_HEIGHT }}
-    >
+    <div className="border-line rounded-md border" style={{ height: MAP_HEIGHT }}>
       <div className="flex h-full items-center justify-center">
-        <p className="max-w-prose text-center text-sm text-mist-500">{children}</p>
+        <p className="text-muted max-w-prose text-center text-sm">{children}</p>
       </div>
     </div>
   );
