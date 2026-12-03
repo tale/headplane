@@ -98,10 +98,18 @@ grant app capabilities are not drawn. Destinations outside the tailnet appear as
   read user to user and user to tagged machine. Traffic between one user's own
   machines has no line in this view.
 
+The arrowhead gives a line's direction: filled for traffic the highlighted node
+can start, hollow for traffic that reaches it, and one at each end when it goes
+both ways. In the **Users** view, the number on a line counts the
+machine-to-machine flows it stands for. A rule Headscale would reject, such as
+a destination without a port, draws no line and is listed as a warning instead.
+
 Clicking a node adds it to the filter: one node shows everything it talks to,
 two or more show only the traffic between them. The filter list groups machines
 by owner, with **select all** for each one. Clicking a line lists the rules
-that permit it, and the magnifier on a rule opens it in the file editor.
+that permit it, and the magnifier on a rule opens it in the file editor. Nodes
+and lines can also be reached with **Tab**: **Enter** selects,
+and **I** inspects a node.
 
 The map shows the saved policy, not unsaved edits. Machines need the permission
 to view machines, and users without machines are only listed with the
