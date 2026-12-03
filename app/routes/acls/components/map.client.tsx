@@ -34,6 +34,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  Fragment,
   type RefObject,
   useCallback,
   useEffect,
@@ -56,11 +57,14 @@ import {
   type PortRange,
   type RuleSection,
 } from "~/utils/acl/model";
+import { aggregateByUser, isUserNodeId, ownerOf, sortByOwner } from "~/utils/acl/owners";
 import { portTokens, summarisePorts } from "~/utils/acl/ports";
 import cn from "~/utils/cn";
 
 interface ReachabilityMapProps {
   nodes: AclNode[];
+  /** Every user, so users without devices still appear in the user view. */
+  users: string[];
   /** The SAVED policy — the map shows what is actually being enforced. */
   policy: string;
   /** The editor buffer has diverged from it, so the map is not your draft. */
@@ -227,6 +231,7 @@ const PARAM = {
   hide: "hide",
   suspend: "qoff",
   animate: "anim",
+  view: "view",
 } as const;
 
 /** The view settings the filter panel owns, all backed by search params. */
@@ -247,14 +252,19 @@ function compareRules(
   return a.section.localeCompare(b.section) || a.ruleIndex - b.ruleIndex;
 }
 
-export function ReachabilityMap({ nodes, policy, unsaved = false }: ReachabilityMapProps) {
+export function ReachabilityMap({
+  nodes: machines,
+  policy,
+  unsaved = false,
+  users,
+}: ReachabilityMapProps) {
   // This has only ever been exercised against one real policy. Anything the
   // evaluator chokes on degrades to an empty map with the reason shown, rather
   // than throwing through render and taking the whole ACL page — including the
   // editor holding unsaved changes — down with it.
-  const evaluation = useMemo((): AclEvaluation => {
+  const fullEvaluation = useMemo((): AclEvaluation => {
     try {
-      return evaluatePolicy(policy, nodes);
+      return evaluatePolicy(policy, machines);
     } catch (error) {
       return {
         edges: [],
@@ -272,7 +282,33 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
         ],
       };
     }
-  }, [policy, nodes]);
+  }, [policy, machines]);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const userView = searchParams.get(PARAM.view) === "users";
+  // Everything below works on whichever graph is shown: devices, or users.
+  const { nodes, evaluation, members } = useMemo(
+    () =>
+      userView
+        ? aggregateByUser(fullEvaluation, machines, users)
+        : { nodes: sortByOwner(machines), evaluation: fullEvaluation, members: null },
+    [userView, fullEvaluation, machines, users],
+  );
+
+  const details = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of nodes) {
+      const count = members?.get(node.id)?.length;
+      map.set(
+        node.id,
+        count === undefined
+          ? [node.user, ...node.tags].filter(Boolean).join(" · ")
+          : `${count} device${count === 1 ? "" : "s"}`,
+      );
+    }
+    return map;
+  }, [nodes, members]);
+
   // Overview-only, and deliberately not in the URL: hovering is transient and
   // must not create history entries.
   const [hovered, setHovered] = useState<string | null>(null);
@@ -280,7 +316,6 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
   const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   // Lifted out of FilterPanel so that clicking the canvas can close it.
   const [filterOpen, setFilterOpen] = useState(false);
-  const [searchParams, setSearchParams] = useSearchParams();
   const flowRef = useRef<ReactFlowInstance<Node, Edge> | null>(null);
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const colorMode = useColorMode();
@@ -336,6 +371,22 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
       },
       // preventScrollReset stops the page jumping to the top on every click.
       { preventScrollReset: true, replace: !nodeChanged },
+    );
+  };
+
+  const setView = (view: "devices" | "users") => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (view === "users") next.set(PARAM.view, "users");
+        else next.delete(PARAM.view);
+        // Node ids differ between the two views.
+        for (const param of [PARAM.node, PARAM.edge, PARAM.only, PARAM.hide, PARAM.suspend]) {
+          next.delete(param);
+        }
+        return next;
+      },
+      { preventScrollReset: true },
     );
   };
 
@@ -417,10 +468,11 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
 
   /** Everything the picker can offer, machines first, then the pseudo-nodes. */
   const roster = useMemo(() => {
-    const machines: FilterItem[] = nodes.map((node) => ({
+    const roster: FilterItem[] = nodes.map((node) => ({
       id: node.id,
       label: node.name,
-      detail: [node.user, ...node.tags].filter(Boolean).join(" · "),
+      detail: details.get(node.id) ?? "",
+      group: isUserNodeId(node.id) ? "Users" : (ownerOf(node) ?? "No owner"),
       haystack: [node.name, node.user ?? "", ...node.tags, ...node.ips].join(" ").toLowerCase(),
     }));
 
@@ -437,8 +489,8 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
       });
     }
 
-    return { machines, extras };
-  }, [nodes, evaluation]);
+    return { machines: roster, extras };
+  }, [nodes, details, evaluation]);
 
   const setFilter = (updates: Partial<Record<FilterKey, string | null>>) => {
     // Changing what the map shows drops any selected flow, as changing the
@@ -790,6 +842,7 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
               // it does in the focused view. A previewed end always wins.
               dim:
                 !preview && (!related || !inView(id) || (selectedEnds !== null && !onSelectedFlow)),
+              detail: details.get(id),
               onInspect: inspect,
               selectable: !suspended,
             },
@@ -850,6 +903,7 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
             y: (i - (ids.length - 1) / 2) * ROW_GAP,
           },
           {
+            detail: details.get(id),
             dim: !preview && (dimmed(id) || !isMatch(id)),
             onInspect: inspect,
             selectable: !suspended,
@@ -905,6 +959,7 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
           "selected",
           { x: 0, y: 0 },
           {
+            detail: details.get(selectedNode),
             dim: dimmed(selectedNode),
             interactive: false,
           },
@@ -957,6 +1012,7 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
     nodes,
     evaluation,
     labels,
+    details,
     selectedNode,
     selectedEdge,
     direction,
@@ -1103,7 +1159,7 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
     return () => document.removeEventListener("keydown", onKeyDown);
   });
 
-  if (nodes.length === 0) {
+  if (machines.length === 0) {
     return (
       <Empty>
         No machines to map. The map needs machine data — check that you have permission to view
@@ -1130,6 +1186,24 @@ export function ReachabilityMap({ nodes, policy, unsaved = false }: Reachability
       ) : undefined}
 
       <div className="flex items-center gap-1">
+        <div aria-label="Show" className="mr-2 flex items-center gap-1" role="group">
+          {(["devices", "users"] as const).map((value) => (
+            <button
+              aria-pressed={userView === (value === "users")}
+              className={cn(
+                "rounded-md border px-2.5 py-1 text-xs transition-colors",
+                userView === (value === "users")
+                  ? "border-line-strong bg-subtle font-medium"
+                  : "text-muted hover:bg-hover border-transparent",
+              )}
+              key={value}
+              onClick={() => setView(value)}
+              type="button"
+            >
+              {value === "devices" ? "Devices" : "Users"}
+            </button>
+          ))}
+        </div>
         {(["all", "in", "out"] as const).map((value) => {
           // "in" and "out" are ACCENT keys, so an active direction wears the
           // same colour the legend gives its flows. "All flows" has no legend
@@ -1461,6 +1535,9 @@ function FlowNode({ id, data }: NodeProps) {
         <Handle id={HANDLE.target} position={Position.Left} style={anchor} type="target" />
         <Handle id={HANDLE.source} position={Position.Right} style={anchor} type="source" />
         {String(data.label ?? "")}
+        {data.detail ? (
+          <span className="text-muted block text-[10px] leading-tight">{String(data.detail)}</span>
+        ) : undefined}
       </div>
       {/*
         Outside the box that carries the dim, or it would fade to 20% along
@@ -1850,7 +1927,8 @@ function NodeSummary({
       <div>
         <h3 className="font-medium break-words">{labels.get(selected) ?? selected}</h3>
         <p className="text-xs text-mist-500">
-          {node?.user ? `Owned by ${node.user}` : undefined}
+          {node && isUserNodeId(node.id) ? "User" : undefined}
+          {node?.user && !isUserNodeId(node.id) ? `Owned by ${node.user}` : undefined}
           {node?.user && node.tags.length > 0 ? " · " : undefined}
           {node && node.tags.length > 0 ? node.tags.join(", ") : undefined}
           {!node ? "Not a machine" : undefined}
@@ -2424,6 +2502,8 @@ interface FilterItem {
   label: string;
   /** Owner and tags, shown under the name to tell similar machines apart. */
   detail: string;
+  /** Owner heading in the picker; absent for the Internet and subnets. */
+  group?: string;
   /** Pre-lowercased name, owner, tags and addresses, for the search box. */
   haystack: string;
 }
@@ -2676,7 +2756,28 @@ function FilterPanel({
           </>
         ) : undefined}
 
-        {restMachines.map(row)}
+        {restMachines.map((item, i) => (
+          <Fragment key={item.id}>
+            {item.group !== restMachines[i - 1]?.group ? (
+              <div className="text-muted flex items-center justify-between gap-2 px-1 pt-1.5 pb-0.5 text-[11px]">
+                <span className="truncate">{item.group}</span>
+                <button
+                  className="hover:text-fg rounded underline underline-offset-2"
+                  onClick={() =>
+                    onToggleMany(
+                      machines.filter((other) => other.group === item.group).map((m) => m.id),
+                      true,
+                    )
+                  }
+                  type="button"
+                >
+                  select all
+                </button>
+              </div>
+            ) : undefined}
+            {row(item)}
+          </Fragment>
+        ))}
 
         {restExtras.length > 0 ? (
           <>
@@ -2916,6 +3017,8 @@ function groupByRule(edges: AclEdge[], selected: string, dir: "out" | "in"): Rul
 }
 
 interface NodeOptions {
+  /** Second line under the name: the owner, or a user's device count. */
+  detail?: string;
   dim?: boolean;
   /** Only ever false for the node being inspected: clicking it is a no-op. */
   interactive?: boolean;
@@ -2934,7 +3037,7 @@ function buildNode(
   labels: Map<string, string>,
   role: Role,
   position: { x: number; y: number },
-  { dim = false, interactive = true, selectable = true, onInspect }: NodeOptions = {},
+  { detail, dim = false, interactive = true, selectable = true, onInspect }: NodeOptions = {},
 ): Node {
   return {
     id,
@@ -2946,6 +3049,7 @@ function buildNode(
     style: interactive ? undefined : { pointerEvents: "none" },
     data: {
       label: labels.get(id) ?? id,
+      detail,
       role,
       pseudo: isPseudo(id),
       dim,

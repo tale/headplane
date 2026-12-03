@@ -109,7 +109,7 @@ function addEdge(map: Map<string, AclEdge>, src: NodeId, dst: NodeId, rule: Edge
   else map.set(key, { src, dst, rules: [rule] });
 }
 
-function adjacency(
+export function adjacency(
   edges: AclEdge[],
   pick: (e: AclEdge) => [NodeId, NodeId],
 ): Map<NodeId, NodeId[]> {

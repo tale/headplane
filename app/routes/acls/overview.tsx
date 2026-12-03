@@ -96,6 +96,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
     "hide",
     "qoff",
     "anim",
+    "view",
   ];
   const mapParamsChanged = uiParams.some(
     (param) => currentUrl.searchParams.get(param) !== nextUrl.searchParams.get(param),
@@ -113,7 +114,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 };
 
 export default function Page({
-  loaderData: { access, writable, canEditGrants, policy, users, tagUsage, nodes },
+  loaderData: { access, writable, canEditGrants, policy, users, tagUsage, nodes, mapUsers },
 }: Route.ComponentProps) {
   const [codePolicy, setCodePolicy] = useState(policy);
   const [savedPolicy, setSavedPolicy] = useState(policy);
@@ -378,7 +379,12 @@ export default function Page({
                 it say so when the buffer has diverged, rather than quietly
                 showing something other than your draft.
               */}
-              <LazyMap nodes={nodes} policy={policy} unsaved={codePolicy !== policy} />
+              <LazyMap
+                nodes={nodes}
+                policy={policy}
+                unsaved={codePolicy !== policy}
+                users={mapUsers}
+              />
             </Suspense>
           </RenderErrorBoundary>
         </TabsPanel>

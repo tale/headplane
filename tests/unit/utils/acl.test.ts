@@ -10,6 +10,7 @@ import {
   subnetCidrOf,
   subnetNodeId,
 } from "~/utils/acl/model";
+import { aggregateByUser, sortByOwner, userNodeId } from "~/utils/acl/owners";
 import { parseDst, parsePolicy, parsePorts } from "~/utils/acl/parse";
 import {
   countPorts,
@@ -874,6 +875,66 @@ describe("ACL evaluator", () => {
 
       const [range] = locateRules(policy, "grants");
       expect(policy.slice(range.start, range.end)).toContain('"nobody"');
+    });
+  });
+
+  describe("user view", () => {
+    const ALICE = userNodeId("alice");
+    const BOB = userNodeId("bob");
+
+    function userView(policy: string, users: string[] = []) {
+      return aggregateByUser(evaluatePolicy(policy, NODES), NODES, users);
+    }
+
+    test("a user's devices fold into one node, and a rule is listed once per flow", () => {
+      const { nodes, evaluation, members } = userView(
+        policyOf(`{ "action": "accept", "src": ["alice"], "dst": ["bob:22"] }`),
+      );
+
+      expect(nodes.map((n) => n.id)).toEqual([ALICE, BOB, "5", "4"]);
+      expect(members.get(ALICE)).toEqual(["1", "2"]);
+      expect(evaluation.edges).toEqual([
+        {
+          src: ALICE,
+          dst: BOB,
+          rules: [
+            {
+              section: "acls",
+              ruleIndex: 0,
+              proto: undefined,
+              ports: [{ start: 22, end: 22 }],
+              dstAlias: "bob",
+            },
+          ],
+        },
+      ]);
+      expect(evaluation.reachIn.get(BOB)).toEqual([ALICE]);
+    });
+
+    test("tagged devices stay devices, so flows read user -> device", () => {
+      const { evaluation } = userView(
+        policyOf(`{ "action": "accept", "src": ["autogroup:member"], "dst": ["tag:web:443"] }`),
+      );
+      expect(evaluation.edges.map((e) => `${e.src}>${e.dst}`).sort()).toEqual([
+        `${ALICE}>4`,
+        `${BOB}>4`,
+      ]);
+    });
+
+    test("flows inside one user have no line, and users without devices still appear", () => {
+      const { nodes, evaluation } = userView(
+        policyOf(
+          `{ "action": "accept", "src": ["autogroup:member"], "dst": ["autogroup:self:*"] }`,
+        ),
+        ["alice", "carol"],
+      );
+      expect(evaluation.edges).toEqual([]);
+      expect(nodes.some((n) => n.id === userNodeId("carol"))).toBe(true);
+    });
+
+    test("devices are ordered by owner: users, then tags", () => {
+      const order = sortByOwner([WEB, BOB_LAPTOP, ROUTER, ALICE_PHONE, ALICE_LAPTOP]);
+      expect(order.map((n) => n.id)).toEqual(["1", "2", "3", "5", "4"]);
     });
   });
 });
