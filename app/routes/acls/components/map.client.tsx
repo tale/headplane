@@ -244,6 +244,11 @@ const HANDLE = { target: "t", source: "s" } as const;
 
 type JumpHandler = (section: RuleSection, ruleIndex: number, token?: string) => void;
 
+/** One grant can permit several protocols, so the protocol is part of a rule's identity here. */
+function ruleKey(rule: { section: RuleSection; ruleIndex: number; proto?: string }): string {
+  return `${rule.section}[${rule.ruleIndex}]:${rule.proto ?? "*"}`;
+}
+
 /** `acls` before `grants`, then policy order. */
 function compareRules(
   a: { section: RuleSection; ruleIndex: number },
@@ -301,9 +306,10 @@ export function ReachabilityMap({
       const count = members?.get(node.id)?.length;
       map.set(
         node.id,
-        count === undefined
-          ? [node.user, ...node.tags].filter(Boolean).join(" · ")
-          : `${count} device${count === 1 ? "" : "s"}`,
+        count !== undefined
+          ? `${count} device${count === 1 ? "" : "s"}`
+          : // Tagged devices are owned by their tags, whoever registered them.
+            (ownerOf(node) ?? ""),
       );
     }
     return map;
@@ -468,13 +474,18 @@ export function ReachabilityMap({
 
   /** Everything the picker can offer, machines first, then the pseudo-nodes. */
   const roster = useMemo(() => {
-    const roster: FilterItem[] = nodes.map((node) => ({
-      id: node.id,
-      label: node.name,
-      detail: details.get(node.id) ?? "",
-      group: isUserNodeId(node.id) ? "Users" : (ownerOf(node) ?? "No owner"),
-      haystack: [node.name, node.user ?? "", ...node.tags, ...node.ips].join(" ").toLowerCase(),
-    }));
+    const roster: FilterItem[] = nodes.map((node) => {
+      const group = isUserNodeId(node.id) ? "Users" : (ownerOf(node) ?? "No owner");
+      const detail = details.get(node.id) ?? "";
+      return {
+        id: node.id,
+        label: node.name,
+        // The heading already names the owner.
+        detail: detail === group ? "" : detail,
+        group,
+        haystack: [node.name, node.user ?? "", ...node.tags, ...node.ips].join(" ").toLowerCase(),
+      };
+    });
 
     const extras: FilterItem[] = [];
     if (evaluation.edges.some((edge) => edge.dst === INTERNET)) {
@@ -1998,7 +2009,7 @@ function groupBetween(
     // dst aliases: the ports merge and the row would otherwise repeat.
     const byRule = new Map<string, FlowGrouping["rules"][number]>();
     for (const rule of edge.rules) {
-      const key = `${rule.section}[${rule.ruleIndex}]`;
+      const key = ruleKey(rule);
       const entry = byRule.get(key) ?? {
         section: rule.section,
         ruleIndex: rule.ruleIndex,
@@ -2098,10 +2109,7 @@ function BetweenSummary({
                       the question: this flow, permitted by these. */}
                   <ul className="mt-1 space-y-1">
                     {flow.rules.map((rule) => (
-                      <li
-                        className="flex items-center gap-2"
-                        key={`${rule.section}[${rule.ruleIndex}]`}
-                      >
+                      <li className="flex items-center gap-2" key={ruleKey(rule)}>
                         <RuleBadge index={rule.ruleIndex} section={rule.section} />
                         <span className="text-muted ml-auto truncate font-mono">
                           {rule.proto ?? "any"} · {summarisePorts(rule.ports)}
@@ -2175,7 +2183,7 @@ function RuleGroup({
         {visible.map((group) => (
           <li
             className="border-l-2 py-2 pl-2.5 text-xs"
-            key={`${group.section}[${group.ruleIndex}]`}
+            key={ruleKey(group)}
             style={{ borderColor: accent }}
           >
             <div className="flex items-center gap-2">
@@ -2265,7 +2273,7 @@ function EdgeSummary({
               return (
                 <li
                   className="border-l-2 py-2 pl-2.5 text-xs"
-                  key={`${rule.section}[${rule.ruleIndex}]`}
+                  key={ruleKey(rule)}
                   style={{ borderColor: accentFor(flow) }}
                 >
                   <div className="flex items-center gap-2">
@@ -2336,7 +2344,7 @@ function mergeFlowRules(rules: EdgeRule[]): FlowRule[] {
   const byIndex = new Map<string, FlowRule>();
 
   for (const rule of rules) {
-    const key = `${rule.section}[${rule.ruleIndex}]`;
+    const key = ruleKey(rule);
     const existing = byIndex.get(key);
     if (existing) {
       existing.ports.push(...rule.ports);
@@ -2973,7 +2981,7 @@ function groupByRule(edges: AclEdge[], selected: string, dir: "out" | "in"): Rul
     const peer = dir === "out" ? edge.dst : edge.src;
 
     for (const rule of edge.rules) {
-      const key = `${rule.section}[${rule.ruleIndex}]`;
+      const key = ruleKey(rule);
       const entry = grouped.get(key) ?? {
         section: rule.section,
         ruleIndex: rule.ruleIndex,
