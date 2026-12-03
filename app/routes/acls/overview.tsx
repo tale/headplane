@@ -10,7 +10,7 @@ import {
   TagsIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Suspense, lazy, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 // Aliased: this module also exports a route-level ErrorBoundary, which is the
 // thing we are specifically trying not to reach.
 import { ErrorBoundary as RenderErrorBoundary } from "react-error-boundary";
@@ -125,6 +125,10 @@ export default function Page({
 
   const fetcher = useFetcher<ActionResult>();
   const [searchParams, setSearchParams] = useSearchParams();
+  // The tab is in the URL, so any tab can be the first one rendered, and the
+  // `.client` panels have nothing to render on the server.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const disabled = !access || !writable; // Disable if no permission or not writable
 
   // The tab lives in the URL so that "show this rule in the file" is a real
@@ -327,20 +331,24 @@ export default function Page({
         </TabsPanel>
         <TabsPanel value="edit">
           <Suspense fallback={<Fallback />}>
-            <LazyEditor
-              highlight={highlight}
-              // Identifies the jump itself: it changes when you ask for a
-              // different rule or token, and not when you edit the buffer.
-              highlightKey={`${sectionParam}:${ruleRaw ?? ""}:${tokenParam ?? ""}`}
-              isDisabled={disabled}
-              onChange={setCodePolicy}
-              value={codePolicy}
-            />
+            {hydrated ? (
+              <LazyEditor
+                highlight={highlight}
+                // Identifies the jump itself: it changes when you ask for a
+                // different rule or token, and not when you edit the buffer.
+                highlightKey={`${sectionParam}:${ruleRaw ?? ""}:${tokenParam ?? ""}`}
+                isDisabled={disabled}
+                onChange={setCodePolicy}
+                value={codePolicy}
+              />
+            ) : (
+              <Fallback />
+            )}
           </Suspense>
         </TabsPanel>
         <TabsPanel value="diff">
           <Suspense fallback={<Fallback />}>
-            <LazyDiffer left={policy} right={codePolicy} />
+            {hydrated ? <LazyDiffer left={policy} right={codePolicy} /> : <Fallback />}
           </Suspense>
         </TabsPanel>
         <TabsPanel value="preview">
@@ -379,12 +387,16 @@ export default function Page({
                 it say so when the buffer has diverged, rather than quietly
                 showing something other than your draft.
               */}
-              <LazyMap
-                nodes={nodes}
-                policy={policy}
-                unsaved={codePolicy !== policy}
-                users={mapUsers}
-              />
+              {hydrated ? (
+                <LazyMap
+                  nodes={nodes}
+                  policy={policy}
+                  unsaved={codePolicy !== policy}
+                  users={mapUsers}
+                />
+              ) : (
+                <Fallback />
+              )}
             </Suspense>
           </RenderErrorBoundary>
         </TabsPanel>
