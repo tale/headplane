@@ -1,8 +1,5 @@
-// Adapter: PopulatedNode (headplane's node shape) -> AclNode (evaluator input).
-//
-// Kept separate so the evaluator never imports app types. Headscale keys ACL
-// `src`/dst user tokens on the plain user name (it appends "@" itself when it
-// canonicalizes identities), and tag-only nodes may have no user at all.
+// Kept apart so the evaluator never imports app types. Headscale matches user
+// tokens on the plain name (it appends "@" itself).
 
 import type { PopulatedNode } from "~/utils/node-info";
 
@@ -13,7 +10,7 @@ export function toAclNode(node: PopulatedNode): AclNode {
     id: node.id,
     name: node.givenName || node.name,
     ips: node.ipAddresses,
-    user: node.user?.name, // may be undefined for tag-only nodes (HS 0.28+)
+    user: node.user?.name, // undefined for tag-only nodes (Headscale 0.28+)
     tags: node.tags,
     routes: node.customRouting.subnetApprovedRoutes,
     hasExitNode: node.customRouting.exitApproved,

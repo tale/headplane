@@ -1,5 +1,3 @@
-// Who a device belongs to, and the user-level view of an evaluation.
-
 import { adjacency } from "./evaluate";
 import type { AclEdge, AclEvaluation, AclNode, NodeId } from "./model";
 
@@ -40,8 +38,7 @@ export interface UserView {
 }
 
 /**
- * Folds each user's untagged devices into one node, so edges read user -> user
- * and user -> device. Flows between one user's own devices have no line here.
+ * Folds each user's untagged devices into one node; flows between one user's own devices drop out.
  * `users` adds users without devices, so they show up as isolated.
  */
 export function aggregateByUser(

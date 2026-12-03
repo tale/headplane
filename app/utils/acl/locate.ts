@@ -1,6 +1,3 @@
-// Source positions for ACL rules, so the UI can jump from a rule back to the
-// text that declares it.
-
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
 
 import type { RuleSection } from "./model";
@@ -8,12 +5,10 @@ import type { RuleSection } from "./model";
 export interface RuleRange {
   /** Matches AclRule.index — position in the source array, skipped rules included. */
   index: number;
-  /** Offsets into the original text, suitable for a CodeMirror selection. */
   start: number;
   end: number;
 }
 
-/** Offsets of every element of a top-level rule array; empty when there is none. */
 export function locateRules(policyText: string, section: RuleSection = "acls"): RuleRange[] {
   const tree = parseTree(policyText, [], { allowTrailingComma: true });
   const list = tree ? findNodeAtLocation(tree, [section]) : undefined;
@@ -27,14 +22,8 @@ export function locateRules(policyText: string, section: RuleSection = "acls"): 
 }
 
 /**
- * Narrow a rule's range down to one token inside it — the alias a warning is
- * actually about, rather than the whole block around it.
- *
- * The quoted form is tried first so that a token like `bob` cannot match
- * inside `bobcat`. The bare form is the fallback, because a dst alias such as
- * `tag:web` is written `"tag:web:80"` in the source and never appears quoted
- * on its own. Returns null when the token cannot be found, so callers can fall
- * back to highlighting the rule.
+ * Quoted match first so `bob` cannot hit `bobcat`; bare fallback because a dst
+ * alias like `tag:web` only appears as `"tag:web:80"`.
  */
 export function locateRuleToken(
   policyText: string,

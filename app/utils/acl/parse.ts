@@ -1,5 +1,3 @@
-// Policy text -> the evaluator's AclPolicy, on top of the editor's parser.
-
 import { hasPortSpec, parsePolicy as parsePolicyFile } from "~/utils/acl-policy";
 
 import type { AclPolicy, AclRule, AclWarning, DstEntry, PortRange, Protocol } from "./model";

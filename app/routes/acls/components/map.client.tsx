@@ -73,9 +73,9 @@ interface ReachabilityMapProps {
   nodes: AclNode[];
   /** Every user, so users without devices still appear in the user view. */
   users: string[];
-  /** The SAVED policy — the map shows what is actually being enforced. */
+  /** The saved policy: the map shows what Headscale enforces. */
   policy: string;
-  /** The editor buffer has diverged from it, so the map is not your draft. */
+  /** The editor buffer differs from `policy`. */
   unsaved?: boolean;
 }
 
@@ -121,28 +121,15 @@ const EMPTY_SET = new Set<string>();
 const COLUMN_GAP = 340;
 const ROW_GAP = 72;
 
-/**
- * Fallback only, used for the frame before the real height is measured and for
- * the empty states. A constant cannot be correct in every state: the unsaved
- * banner and the warnings block both change how much room is left, so
- * `useAvailableHeight` measures instead. See there for why.
- */
+/** Fallback before the first measurement and for the empty states; see `useAvailableHeight`. */
 const MAP_HEIGHT = "calc(var(--height-editor) - 5.5rem)";
 
 const MIN_MAP_HEIGHT = 320;
 
-/**
- * Asymmetric on purpose: the canvas has overlays in two corners, and fitting
- * the graph edge-to-edge parks nodes underneath them. Extra room at the bottom
- * clears the legend (bottom-right) and the zoom controls (bottom-left), with a
- * little more on the left for the controls' width.
- */
+/** Asymmetric: extra room at the bottom and left clears the legend and zoom controls. */
 const FIT_PADDING = (() => {
   return {
-    // Clears the collapsed filter button at top-left. The expanded picker is
-    // deliberately NOT reserved for: it is a popover you are interacting with,
-    // and reflowing the whole graph every time it opens would be worse than
-    // it briefly covering a node.
+    // Collapsed filter button only; reflowing the graph whenever the picker opens is worse.
     top: "64px",
     right: "24px",
     bottom: "96px",
@@ -152,9 +139,13 @@ const FIT_PADDING = (() => {
 
 // Wider lane separation so fixed 9px arrowheads keep clean daylight between opposite legs.
 const LANE_SPREAD = 6;
+// Narrower than React Flow's 20px default so the two legs of a pair keep separate click targets.
 const LANE_INTERACTION = 12;
 
-/** Layout positions are node centres; see the `nodeOrigin` prop for why. */
+/**
+ * Positions address node centres, so boxes of different widths on the same point
+ * stay aligned and lines between them stay straight.
+ */
 const NODE_ORIGIN: [number, number] = [0.5, 0.5];
 
 /** Fixed arrowhead length in userSpaceOnUse pixels (matches FlowMarkers). */
@@ -178,21 +169,13 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /**
- * Size the map so the page fills the viewport exactly and does not scroll.
- *
- * Measured, not computed from the parts: enumerating every contributor (tabs,
- * toolbar, warnings, `<main>`'s 96px margin, the fixed footer) mis-sizes the
- * canvas silently when one is missed. Shrinking the map shrinks the document
- * one-for-one, so adjusting by the measured overflow converges in one pass,
- * and slack reads as a negative overflow so the map grows into it.
+ * Measured, not summed from the parts: missing one contributor mis-sizes the canvas silently.
+ * Shrinking the map shrinks the page one-for-one, so correcting by the overflow converges.
  */
 function useAvailableHeight(ref: RefObject<HTMLElement | null>, watch: unknown[]): number | null {
   const [height, setHeight] = useState<number | null>(null);
 
-  // Layout effect, not effect: this runs before paint, so the canvas is
-  // already its final size when React Flow initialises. Measuring afterwards
-  // meant a resize on every arrival, and React Flow keeps its viewport
-  // transform across resizes. Safe here — this module is client-only.
+  // Before paint, so React Flow starts at the final size; it keeps its viewport across resizes.
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -201,12 +184,8 @@ function useAvailableHeight(ref: RefObject<HTMLElement | null>, watch: unknown[]
       const current = element.getBoundingClientRect().height;
       if (current === 0) return; // not laid out yet; a later pass will catch it
 
-      // The page's real content bottom, in document space. `scrollHeight` is
-      // no use here: it never reports less than the viewport height, so a page
-      // SHORTER than the viewport looks like a perfect fit and the map could
-      // only ever shrink — which is how it ended up small with a large gap
-      // beneath it. Deriving the bottom from rects reports slack as a negative
-      // overflow, so the map grows into it.
+      // Not `scrollHeight`: it never reports less than the viewport, so slack would
+      // go unseen and the map could only shrink.
       const container = element.closest("main") ?? document.body;
       const documentTop = document.documentElement.getBoundingClientRect().top;
       const marginBottom = Number.parseFloat(getComputedStyle(container).marginBottom) || 0;
@@ -219,9 +198,7 @@ function useAvailableHeight(ref: RefObject<HTMLElement | null>, watch: unknown[]
       setHeight((previous) => (previous === next ? previous : next));
     };
 
-    // A couple of settling passes: the first runs before paint, the rest after
-    // scrollbars, fonts and scroll clamping have resolved. Bounded, so it can
-    // never spin.
+    // A few bounded passes: scrollbars, fonts and scroll clamping settle after paint.
     let frame = 0;
     const settle = (remaining: number) => {
       measure();
@@ -241,7 +218,7 @@ function useAvailableHeight(ref: RefObject<HTMLElement | null>, watch: unknown[]
   return height;
 }
 
-/** URL search params backing the map's selection. Kept in sync with overview.tsx. */
+/** URL params for the map's selection; keep in sync with `shouldRevalidate` in overview.tsx. */
 const PARAM = {
   node: "node",
   flow: "flow",
@@ -257,12 +234,10 @@ const PARAM = {
   view: "view",
 } as const;
 
-/** The view settings the filter panel owns, all backed by search params. */
 type FilterKey = "only" | "hide" | "suspend" | "animate";
 
-// Handle ids. The layout runs left-to-right, so nodes anchor left and right;
-// React Flow's default node only has top/bottom, which sends every edge diving
-// out of the bottom and looping back across the graph.
+// Left/right handles for the left-to-right layout; React Flow's default top/bottom
+// handles send every edge out of the bottom and back across the graph.
 const HANDLE = { target: "t", source: "s" } as const;
 
 type JumpHandler = (section: RuleSection, ruleIndex: number, token?: string) => void;
@@ -272,7 +247,6 @@ function ruleKey(rule: { section: RuleSection; ruleIndex: number; proto?: string
   return `${rule.section}[${rule.ruleIndex}]:${rule.proto ?? "*"}`;
 }
 
-/** `acls` before `grants`, then policy order. */
 function compareRules(
   a: { section: RuleSection; ruleIndex: number },
   b: { section: RuleSection; ruleIndex: number },
@@ -286,10 +260,8 @@ export function ReachabilityMap({
   unsaved = false,
   users,
 }: ReachabilityMapProps) {
-  // This has only ever been exercised against one real policy. Anything the
-  // evaluator chokes on degrades to an empty map with the reason shown, rather
-  // than throwing through render and taking the whole ACL page — including the
-  // editor holding unsaved changes — down with it.
+  // Anything the evaluator chokes on degrades to an empty map with the reason,
+  // instead of taking down the page and its unsaved edits.
   const fullEvaluation = useMemo((): AclEvaluation => {
     try {
       return evaluatePolicy(policy, machines);
@@ -378,10 +350,8 @@ export function ReachabilityMap({
     return map;
   }, [nodes, members]);
 
-  // Overview-only, and deliberately not in the URL: hovering is transient and
-  // must not create history entries.
+  // Not in the URL: hovering is transient and must not create history entries.
   const [hovered, setHovered] = useState<string | null>(null);
-  // Which flow the cursor is over, so you can see what a click would select.
   const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   // Lifted out of FilterPanel so that clicking the canvas can close it.
   const [filterOpen, setFilterOpen] = useState(false);
@@ -389,13 +359,10 @@ export function ReachabilityMap({
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const colorMode = useColorMode();
   const reducedMotion = usePrefersReducedMotion();
-  // Re-measured when the chrome above the map changes size: the unsaved banner
-  // and the warnings block are the two things that move it.
+  // Re-measured when the unsaved banner or the warnings block changes height.
   const mapHeight = useAvailableHeight(layoutRef, [unsaved, evaluation.warnings.length]);
 
-  // Selection lives in the URL rather than component state, so the browser's
-  // own history gives back/forward for free. See `shouldRevalidate` in
-  // overview.tsx — these params must not trigger a loader refetch.
+  // In the URL for free back/forward; `shouldRevalidate` in overview.tsx skips the refetch.
   const knownIds = useMemo(() => {
     const ids = new Set<string>(nodes.map((n) => n.id));
     ids.add(INTERNET);
@@ -403,23 +370,18 @@ export function ReachabilityMap({
     return ids;
   }, [nodes, evaluation]);
 
-  // A stale or hand-edited id (a machine since deleted, say) falls back to the
-  // overview instead of focusing on a node that is not there.
+  // A stale id (a since-deleted machine, say) falls back to the overview.
   const nodeParam = searchParams.get(PARAM.node);
   const selectedNode = nodeParam !== null && knownIds.has(nodeParam) ? nodeParam : null;
-  // The filter is sticky across history moves. An entry created before the
-  // filter was chosen carries no `flow` param, so reading the URL alone would
-  // silently reset to "all" on Back. The URL still wins when it has a value,
-  // which keeps a shared link honest.
+  // Sticky across history: entries made before a filter was picked carry no `flow`
+  // and would reset it to "all" on Back. The URL still wins when it has a value.
   const [lastFlow, setLastFlow] = useState<Direction>("all");
   const flowParam = searchParams.get(PARAM.flow);
   const direction: Direction = flowParam === "in" || flowParam === "out" ? flowParam : lastFlow;
 
   const focusOn = (node: string | null, flow: Direction, alsoClearFilter = false) => {
-    // Every change of focus is its own history entry, so Back and Forward walk
-    // the trail of nodes you inspected. Switching the direction filter is a
-    // change of view rather than of subject, so it replaces instead — it would
-    // otherwise double the entries for no navigational gain.
+    // A focus change pushes, so Back walks the nodes inspected; a direction change
+    // is a change of view and replaces.
     const nodeChanged = (searchParams.get(PARAM.node) ?? null) !== node;
 
     setSearchParams(
@@ -434,12 +396,10 @@ export function ReachabilityMap({
           next.delete(PARAM.suspend);
           next.delete(PARAM.hide);
         }
-        // Changing the node or the filter invalidates any selected flow: it
-        // may not even be drawn in the new view.
+        // The selected flow may not be drawn in the new view.
         next.delete(PARAM.edge);
         return next;
       },
-      // preventScrollReset stops the page jumping to the top on every click.
       { preventScrollReset: true, replace: !nodeChanged },
     );
   };
@@ -460,9 +420,8 @@ export function ReachabilityMap({
     );
   };
 
-  // Opening a rule in the editor PUSHES, unlike the map's own state changes:
-  // it is a different view, and Back should land back on the map exactly as it
-  // was. The map params ride along untouched so that entry restores them.
+  // Pushes, unlike the map's own state changes, so Back lands on the map as it was;
+  // the map params ride along to restore it.
   const jumpToRule: JumpHandler = (section, ruleIndex, token) => {
     setSearchParams(
       (prev) => {
@@ -494,15 +453,12 @@ export function ReachabilityMap({
   }, [evaluation]);
 
   // --- Node filter --------------------------------------------------------
-  // An explicit set of chosen nodes, not a live text match: the search box in
-  // the picker narrows the list only, so a node stays chosen after the term is
-  // cleared. Empty means no filter, which is also what "select all" means.
+  // An explicit set, not a live text match, so a node stays chosen after the search
+  // term is cleared. Empty means no filter.
   const onlyParam = searchParams.get(PARAM.only) ?? "";
   const suspended = searchParams.get(PARAM.suspend) === "1";
   const hideOthers = searchParams.get(PARAM.hide) === "1";
-  // Off by default: motion draws the eye, so the idle graph stays still and
-  // only what you point at or pick moves. Ticking this runs every line at once,
-  // for reading the tailnet's traffic as a whole rather than one flow at a time.
+  // Off by default: motion draws the eye, so only what is pointed at or picked moves.
   const animateAll = searchParams.get(PARAM.animate) === "1";
 
   const chosen = useMemo(
@@ -513,12 +469,8 @@ export function ReachabilityMap({
   const filterActive = !suspended && chosen.size > 0;
 
   /**
-   * What reads as "in scope", or null when nothing is filtered. The map
-   * changes mode at two, and so does the rules panel beside it:
-   *
-   * - **one chosen** — that machine and everyone it talks to ("its world").
-   * - **two or more** — exactly the chosen; their other peers become
-   *   background, since the question is now what passes between them.
+   * In-scope ids, or null when unfiltered. One chosen: it and its peers. Two or more:
+   * exactly the chosen, since the question is what passes between them.
    */
   const litSet = useMemo(() => {
     if (!filterActive) return null;
@@ -531,12 +483,10 @@ export function ReachabilityMap({
     return ids;
   }, [filterActive, chosen, evaluation]);
 
-  // The node under inspection is always exempt: greying the subject of the view
-  // because it was left out of a later selection would be disorienting.
+  // The inspected node is always exempt: greying the subject of the view is disorienting.
   const isMatch = (id: string) =>
     litSet === null || litSet.has(id) || (selectedNode !== null && id === selectedNode);
 
-  /** Everything the picker can offer, machines first, then the pseudo-nodes. */
   const roster = useMemo(() => {
     const roster: FilterItem[] = nodes.map((node) => {
       const group = isUserNodeId(node.id) ? "Users" : (ownerOf(node) ?? "No owner");
@@ -568,10 +518,8 @@ export function ReachabilityMap({
   }, [nodes, details, evaluation]);
 
   const setFilter = (updates: Partial<Record<FilterKey, string | null>>) => {
-    // Changing what the map shows drops any selected flow, as changing the
-    // node or direction already does: a selection narrows every view to its
-    // two ends, greying out the change just asked for. "Animate all flows" is
-    // excluded — it draws the same map, differently.
+    // A selected flow narrows every view to its ends, so changing what is shown drops it.
+    // Animate is exempt: it draws the same map.
     const changesWhatIsShown = Object.keys(updates).some((key) => key !== "animate");
 
     setSearchParams(
@@ -606,9 +554,8 @@ export function ReachabilityMap({
     setFilter({ only: [...next].join(",") });
   };
 
-  // One navigation, not two: consecutive setSearchParams calls both build from
-  // the same `prev` and the second would drop the first. Memoised because it
-  // rides in node data, which the graph memo depends on.
+  // One navigation: back-to-back setSearchParams calls build from the same `prev` and
+  // the second drops the first. Memoised because it rides in node data.
   const inspect = useCallback(
     (id: string) => {
       setSearchParams(
@@ -618,7 +565,6 @@ export function ReachabilityMap({
           ids.add(id);
           next.set(PARAM.only, [...ids].join(","));
           next.set(PARAM.node, id);
-          // The flow you had open belongs to the view you are leaving.
           next.delete(PARAM.edge);
           return next;
         },
@@ -630,32 +576,23 @@ export function ReachabilityMap({
   );
 
   // --- Selected flow ------------------------------------------------------
-  // Read after the filter, since whether a selection still stands depends on
-  // it. Kept in the URL because opening a rule unmounts this panel, so local
-  // state would not survive coming Back; an id that no longer resolves falls
-  // back to no selection.
+  // In the URL because opening a rule unmounts this panel; an id that no longer
+  // resolves falls back to no selection.
   const edgeParam = searchParams.get(PARAM.edge);
   const resolvedEdge = edgeParam === null ? null : (edgesById.get(edgeParam) ?? null);
 
   /**
-   * A flow with an end the filter has hidden or greyed is not a selection: it
-   * would narrow every view to its two ends on behalf of a line that is not
-   * even drawn, dimming the whole map. Reachable by selecting a flow while
-   * suspended and then resuming.
+   * A flow with a hidden or greyed end is not a selection: it would dim the map for a
+   * line that is not drawn (reachable by selecting while suspended, then resuming).
    */
   const selectionHidden =
     resolvedEdge !== null && (!isMatch(resolvedEdge.src) || !isMatch(resolvedEdge.dst));
   const selectedEdge = selectionHidden ? null : resolvedEdge;
 
-  // Each direction is its own line now, so a click selects that leg alone and
-  // the panel describes exactly it. The return leg is one lane over, and one
-  // click away.
   const selectedFlows = useMemo(() => {
     if (selectedEdge === null) return [];
-    // The overview draws each leg as its own line, so a click there means
-    // exactly the leg clicked. The focused view collapses a two-way pair into
-    // ONE line, so clicking it has to mean both — otherwise half the rules go
-    // missing. Under a direction filter only one leg is drawn either way.
+    // The focused view merges a two-way pair into one line, so a click there means both
+    // legs; elsewhere a click is exactly the leg drawn.
     if (selectedNode === null || direction !== "all") return [selectedEdge];
     const reverse = edgesById.get(`${selectedEdge.dst}->${selectedEdge.src}`);
     return reverse ? [selectedEdge, reverse] : [selectedEdge];
@@ -664,8 +601,7 @@ export function ReachabilityMap({
   const selectedId = selectedEdge === null ? null : edgeId(selectedEdge);
 
   const selectEdge = (id: string | null) => {
-    // Picking a flow is a selection too, so it joins the trail: Back closes
-    // the flow and leaves you on the node you were inspecting.
+    // Pushes, so Back closes the flow and keeps the inspected node.
     const changed = (searchParams.get(PARAM.edge) ?? null) !== id;
 
     setSearchParams(
@@ -679,10 +615,8 @@ export function ReachabilityMap({
     );
   };
 
-  // Drop it from the URL as well, so suspending the filter later does not
-  // resurrect a selection the user has long since moved on from. REPLACE, not
-  // push: this is the app correcting its own state rather than the user
-  // navigating, and Back must not step into the broken view again.
+  // Also drop it from the URL so resuming the filter cannot resurrect it. Replace, not
+  // push: the app is correcting its own state, and Back must not reopen the broken view.
   useEffect(() => {
     if (!selectionHidden) return;
     setSearchParams(
@@ -696,9 +630,8 @@ export function ReachabilityMap({
   }, [selectionHidden, setSearchParams]);
 
   const graph = useMemo(() => {
-    // Hovering a greyed line previews what clicking it would bring in: its two
-    // machines lift out of the grey. Without that the click is a leap — the
-    // line runs off to somewhere you cannot see.
+    // Hovering a greyed line lifts its two machines out of the grey, previewing what
+    // a click would bring in.
     const hoveredFlow = hoveredEdge === null ? null : (edgesById.get(hoveredEdge) ?? null);
     const previewIds =
       hoveredFlow !== null && (!isMatch(hoveredFlow.src) || !isMatch(hoveredFlow.dst))
@@ -714,8 +647,7 @@ export function ReachabilityMap({
 
     // --- Overview: everything on a ring ---------------------------------
     if (selectedNode === null) {
-      // With nothing selected, the hovered node is the reference point that
-      // the direction filter measures from.
+      // With nothing selected, the direction filter measures from the hovered node.
       const hoverOut = hovered === null ? [] : (evaluation.reachOut.get(hovered) ?? []);
       const hoverIn = hovered === null ? [] : (evaluation.reachIn.get(hovered) ?? []);
       const neighbours =
@@ -729,15 +661,11 @@ export function ReachabilityMap({
                   : [...hoverOut, ...hoverIn],
             );
 
-      // A clicked flow stays emphasised here too, not just under the cursor,
-      // and its two ends read as the conversation the panel is describing.
       const selectedEnds =
         selectedEdge === null ? null : new Set([selectedEdge.src, selectedEdge.dst]);
 
-      // Under a direction filter, only nodes that actually participate in that
-      // direction stay connected. Internet is never a source, so it keeps no
-      // lines at all in the outbound view. BOTH endpoints must participate,
-      // otherwise a line would reappear through its other end.
+      // Both ends must take part in the direction, or a line would reappear through its
+      // other end. Internet is never a source, so it has no lines in the outbound view.
       const participating = new Set(
         direction === "all"
           ? allIds
@@ -748,25 +676,20 @@ export function ReachabilityMap({
             ),
       );
 
-      // Every leg is its own edge, offset onto its own lane, so a two-way pair
-      // carries two arrowheads and can be clicked apart rather than stacking
-      // invisibly. Hiding drops nodes from the ring so the rest re-pack.
+      // Each leg is its own lane-offset edge, so a two-way pair shows two arrowheads and
+      // can be clicked apart.
       const ringIds = hideOthers ? allIds.filter(isMatch) : allIds;
       const onRing = new Set(ringIds);
       const angles = ringAngles(ringIds, (id) => nodeMeta.get(id)?.groupKey ?? "__other__");
       // Sized by node count, not by the owner gaps: the gaps share this circle.
       const radius = Math.max(220, ringIds.length * 30);
-      // What hiding would remove from THIS view, counted before it is applied
-      // so the control still reports a number while active and can be undone.
+      // Counted before hiding applies, so the control keeps its number while active.
       // Zero below two chosen, where hiding would strand a lone box.
       const hideableCount = chosen.size < 2 ? 0 : allIds.length - allIds.filter(isMatch).length;
 
       /**
-       * Which legs belong in this view. With machines chosen, direction is
-       * measured FROM them; without one there is no reference point, so it
-       * falls back to participation — which is what keeps Internet, never a
-       * source, out of the outbound view. At least one end must be chosen
-       * either way: a line between two peers is somebody else's conversation.
+       * Direction is measured from the chosen machines, else by participation (which keeps
+       * Internet out of outbound). One end must be chosen: a line between two peers is noise.
        */
       const inThisView = (edge: AclEdge) => {
         if (!filterActive) {
@@ -783,13 +706,8 @@ export function ReachabilityMap({
         (edge) => onRing.has(edge.src) && onRing.has(edge.dst) && inThisView(edge),
       );
 
-      /**
-       * A node belongs here when it has a line drawn — greyed has to mean "no
-       * traffic in this view". Participation is the wrong test: an agent that
-       * only initiates has no inbound flows of its own yet its leg into a
-       * chosen machine is the point, and an outbound-only peer participates
-       * inbound elsewhere while nothing is drawn for it here.
-       */
+      // Drawn lines decide membership, not participation, so grey means
+      // "no traffic in this view".
       const connected = new Set<string>();
       for (const edge of drawn) {
         connected.add(edge.src);
@@ -799,11 +717,9 @@ export function ReachabilityMap({
       const inView = (id: string) =>
         isMatch(id) &&
         (connected.has(id) ||
-          // A machine picked by hand stays lit even when this direction leaves
-          // it without lines: it is the subject of the view, not a bystander.
+          // A hand-picked machine is the subject of the view, even without lines.
           chosen.has(id) ||
-          // Nothing filtered and no direction to measure against, so there is
-          // nothing to be outside of — an isolated machine still belongs.
+          // Nothing filtered and no direction: an isolated machine still belongs.
           (!filterActive && direction === "all"));
 
       const legsPerPair = new Map<string, number>();
@@ -812,21 +728,12 @@ export function ReachabilityMap({
         legsPerPair.set(key, (legsPerPair.get(key) ?? 0) + 1);
       }
 
-      /**
-       * Hover lifts what it touches out of the grey — `!inView` is part of the
-       * dim, so without this the pointer does nothing at all on a node outside
-       * the filter. Far ends come from the lines actually DRAWN: lifting a
-       * machine with no visible connection would claim a relationship the map
-       * is not showing.
-       */
-      // The machine a line's direction is measured against, so it can wear the
-      // legend's colours. One pick, or — with no filter at all — whatever is
-      // under the cursor, so hovering reads the same way as picking. `null`
-      // past one pick, where a line can be outbound for one and inbound for
-      // another and no single colour is honest.
+      // The machine line colours are measured against: one pick, or the hovered node
+      // with no filter. Null past one pick, where no single direction is honest.
       const colourRef = filterActive ? (chosen.size === 1 ? [...chosen][0] : null) : hovered;
       const drawnKeys = new Set(drawn.map((edge) => `${edge.src}->${edge.dst}`));
 
+      // Far ends from drawn lines only, or hover would claim links the map does not show.
       const hoverEnds = new Set<string>();
       if (hovered !== null) {
         hoverEnds.add(hovered);
@@ -838,15 +745,12 @@ export function ReachabilityMap({
 
       return {
         hiddenCount: 0,
-        // The ring is laid out from its membership and nothing else, so this is
-        // the whole of what can move a node here. Notably absent: the direction
-        // filter, which restyles lines without touching a single position.
+        // Membership alone moves ring nodes; the direction filter only restyles lines.
         layoutId: `ring:${ringIds.join(",")}`,
         drawnIds: new Set(drawn.map(edgeId)),
         hideableCount,
         rfEdges: drawn.map((edge): Edge => {
-          // Dimmed rather than hidden: still drawn, but unreachable until the
-          // filter is cleared or suspended.
+          // Dimmed rather than hidden, until the filter is cleared or suspended.
           const muted = !isMatch(edge.src) || !isMatch(edge.dst);
           const selected = selectedId === edgeId(edge);
           const underCursor = hoveredEdge === edgeId(edge);
@@ -860,16 +764,11 @@ export function ReachabilityMap({
                 ? edge.dst === hovered
                 : edge.src === hovered || edge.dst === hovered);
 
-          // A picked machine's traffic stays lit, not just while the cursor is
-          // on it. Which lines those are falls out of `muted` for free, and so
-          // follows the same one-versus-many rule as the panel.
+          // A picked machine's traffic stays lit, not only under the cursor.
           const lit = underHoveredNode || (filterActive && !muted);
 
-          // Only lines that touch the reference machine have a direction
-          // relative to it; with nothing filtered the whole ring is drawn, so
-          // most of it does not.
-          // `lit` as well, or under a direction filter a line the view is not
-          // emphasising would still take a colour and read as a faint stray.
+          // Only lines touching the reference machine have a direction relative to it. `lit`
+          // too, or under a direction filter an unemphasised line would read as a faint stray.
           const touchesRef =
             lit && colourRef !== null && (edge.src === colourRef || edge.dst === colourRef);
           const directionRole: EdgeDirectionRole =
@@ -934,9 +833,8 @@ export function ReachabilityMap({
       (orderIndex.get(a) ?? Number.MAX_SAFE_INTEGER) -
       (orderIndex.get(b) ?? Number.MAX_SAFE_INTEGER);
 
-    // In a filtered view each lane owns its bidirectional peers outright; in
-    // the combined view they sit on the right so an all-to-all policy does not
-    // pile every node into a single column.
+    // Filtered: each lane owns its two-way peers. Combined: they sit on the right, so an
+    // all-to-all policy does not pile every node into one column.
     const inLane = (ids: string[]) => (hideOthers ? ids.filter(isMatch) : ids);
     const rawRight = (direction === "in" ? [] : [...reachOut]).sort(byOrder);
     const rawLeft = (
@@ -949,10 +847,8 @@ export function ReachabilityMap({
     const rightLane = inLane(rawRight);
     const leftLane = inLane(rawLeft);
 
-    // Counted from the unfiltered lanes, so it is what hiding WOULD remove.
-    // Zero below two chosen machines, where the lanes are all lit by
-    // definition — inspecting puts its subject in the filter, and at one
-    // machine everyone it talks to is lit alongside it.
+    // Counted from the unfiltered lanes: what hiding WOULD remove. Zero below two
+    // chosen, where every lane is lit by definition.
     const hideableCount =
       chosen.size < 2 ? 0 : [...rawRight, ...rawLeft].filter((id) => !isMatch(id)).length;
 
@@ -964,9 +860,7 @@ export function ReachabilityMap({
       return reachOut.has(id) && reachIn.has(id) ? "both" : reachOut.has(id) ? "out" : "in";
     };
 
-    // Picking a flow narrows the view to that one conversation, the same way
-    // hovering does on the overview: its two ends stay lit and everything else
-    // recedes.
+    // A picked flow narrows the view to its two ends, like hovering on the overview.
     const litEnds = selectedEdge === null ? null : new Set([selectedEdge.src, selectedEdge.dst]);
     const dimmed = (id: string): boolean => litEnds !== null && !litEnds.has(id);
 
@@ -979,7 +873,6 @@ export function ReachabilityMap({
           roleOf(id),
           {
             x,
-            // Centre each lane vertically on the selected node.
             y: (i - (ids.length - 1) / 2) * ROW_GAP,
           },
           {
@@ -999,11 +892,8 @@ export function ReachabilityMap({
       return false;
     });
 
-    // Fold the legs of each conversation together. The focused layout is fixed
-    // columns with source-on-right, target-on-left anchors, so a return leg
-    // drawn as its own edge would leave the peer's right face and wrap all the
-    // way back. One line with a head at each end avoids that; the overview,
-    // which picks nearest border points, uses real per-leg lanes instead.
+    // Fold each pair into one two-headed line: with fixed source-right/target-left anchors
+    // a separate return leg would wrap all the way around. The overview uses real lanes.
     const focusPairs = new Map<
       string,
       { edge: AclEdge; outbound: boolean; inbound: boolean; outCount: number; inCount: number }
@@ -1037,12 +927,9 @@ export function ReachabilityMap({
 
     return {
       hiddenCount: allIds.length - visible.size,
-      // Here the direction filter DOES rearrange things — it empties a lane —
-      // so the lane contents carry it rather than the filter being named.
+      // Here the direction filter does move nodes (it empties a lane), so lanes are in the key.
       layoutId: `focus:${selectedNode}|${leftLane.join(",")}|${rightLane.join(",")}`,
-      // Every leg this view accounts for, not just the one line drawn per
-      // conversation: a two-way pair collapses onto its outbound leg, but the
-      // return leg is still represented by that line and selecting it is valid.
+      // Every leg this view accounts for: a two-way pair's return leg is selectable via its line.
       drawnIds: new Set(focusEdges.map(edgeId)),
       hideableCount,
       rfNodes: [
@@ -1121,9 +1008,8 @@ export function ReachabilityMap({
   const { hiddenCount, layoutId, drawnIds, hideableCount } = graph;
 
   /**
-   * Adds a node to the filter, or takes it out if already in. Membership only
-   * — never what merely looks lit, since at one chosen machine its peers are
-   * lit too and treating a click on one as "remove" inverts the gesture.
+   * Toggles filter membership, never what merely looks lit: at one chosen machine its
+   * peers are lit too, and a click on one meaning "remove" would invert the gesture.
    */
   const clickNode = (id: string) => {
     if (id === selectedNode) return;
@@ -1137,6 +1023,7 @@ export function ReachabilityMap({
       selectEdge(null);
       return;
     }
+    // Greyed flow: a click adds its two machines to the filter rather than open its rules.
     if (!isMatch(flow.src) || !isMatch(flow.dst)) {
       toggleMany([flow.src, flow.dst], true);
       return;
@@ -1195,10 +1082,8 @@ export function ReachabilityMap({
     }
   };
 
-  // The other half of the same rule: a selection can survive into a view that
-  // does not draw it at all, with both ends still passing the filter, so
-  // `isMatch` cannot see it. Post-render, because only the memo knows what it
-  // drew — testing against its own output during would be circular.
+  // A selection can also survive into a view that does not draw it, with both ends
+  // passing `isMatch`. Post-render, because only the graph memo knows what it drew.
   useEffect(() => {
     if (selectedId === null || drawnIds.has(selectedId)) return;
     setSearchParams(
@@ -1213,19 +1098,12 @@ export function ReachabilityMap({
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node>([]);
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
-  // React Flow writes measured sizes back through onNodesChange, and the
-  // floating edges depend on them — handing it a wholesale-new array (as every
-  // hover does) discards them and the edges collapse to node centres. Reusing
-  // the previous object per id keeps the measurement while style and position
-  // update. The key comes from the arrangement the graph produced, not from
-  // the inputs that feed it, or a direction change counts as a re-layout.
+  // React Flow writes measured sizes back via onNodesChange and floating edges need them;
+  // a new object per hover drops them, so reuse each node object across renders.
   const previousLayout = useRef(layoutId);
 
   useEffect(() => {
-    // Only re-position when the layout itself changed (ring ↔ lanes, or a
-    // different focus). Otherwise keep where each node currently sits, so a
-    // hover — or a node the user dragged to untangle things — does not snap
-    // everything back to the generated position.
+    // Re-position only on a new layout, so a hover or a hand-dragged node keeps its place.
     const sameLayout = previousLayout.current === layoutId;
     previousLayout.current = layoutId;
 
@@ -1245,28 +1123,18 @@ export function ReachabilityMap({
     setRfEdges(graph.rfEdges);
   }, [graph, layoutId, setRfNodes, setRfEdges]);
 
-  // Re-frame when the arrangement changes — not when the settings feeding it
-  // do, or switching inbound to outbound re-centres a ring that never moved
-  // and throws away the user's pan and zoom. `mapHeight` belongs here too:
-  // React Flow keeps its viewport transform across a resize, so the canvas
-  // being measured after mount would otherwise leave the graph framed for the
-  // pre-measurement height.
+  // Re-frame on a new arrangement only, keeping the user's pan and zoom. `mapHeight` too:
+  // React Flow keeps its viewport across resizes, so a late measurement would misframe it.
   useEffect(() => {
     const frame = requestAnimationFrame(() => flowRef.current?.fitView({ padding: FIT_PADDING }));
     return () => cancelAnimationFrame(frame);
   }, [layoutId, mapHeight]);
 
-  /**
-   * Back out one level at a time: an open flow first, then the focused node.
-   * Shared by Escape and by clicking empty space so the two cannot drift —
-   * closing a flow should never cost you the node you were inspecting.
-   */
+  /** Back out one level at a time; shared by Escape and pane clicks so the two cannot drift. */
   const stepBack = () => {
     setHovered(null);
     setHoveredEdge(null);
-    // Dismiss the picker first and stop there. Clicking away from an open
-    // panel is a "close this" gesture, and it should not also cost you the
-    // selection you were looking at — a second click does that.
+    // Clicking away from an open picker only closes it; the selection goes on a second click.
     if (filterOpen) {
       setFilterOpen(false);
       return;
@@ -1276,18 +1144,13 @@ export function ReachabilityMap({
       return;
     }
     if (selectedNode !== null) {
-      // Inspecting is one gesture that sets two things — the focus and the
-      // filter membership — so undoing it has to unwind both, or leaving the
-      // focused view takes a second Escape to finish what one action started.
-      // Only when that machine is all the filter holds: picks made before you
-      // inspected are yours, and predate this gesture.
+      // Inspecting set both focus and filter, so undo both, but only if that machine is
+      // all the filter holds: earlier picks are the user's own.
       const inspectPutItThere = chosen.size === 1 && chosen.has(selectedNode);
       focusOn(null, direction, inspectPutItThere);
       return;
     }
-    // Last level: the filter itself. Leaving the overview with machines still
-    // picked and no way to drop them but the toolbar made the background click
-    // feel broken, since every other level answers it.
+    // Last level: the filter itself, so the background click always does something.
     if (chosen.size > 0) setFilter({ only: null, suspend: null, hide: null });
   };
 
@@ -1315,10 +1178,7 @@ export function ReachabilityMap({
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      {/*
-        Said plainly, because a map that silently showed neither the saved
-        policy nor the draft would be worse than either.
-      */}
+      {/* The map shows the saved policy, not the draft; say so. */}
       {unsaved ? (
         <p className="border-warn/40 bg-warn-subtle rounded-md border px-3 py-2 text-xs">
           You have unsaved changes. This map shows the <strong>saved</strong> policy — what
@@ -1428,6 +1288,7 @@ export function ReachabilityMap({
             <FlowMarkers />
             <Background />
             <Controls showInteractive={false} />
+            {/* Its empty area would swallow canvas clicks; the children opt back in. */}
             <Panel className="pointer-events-none" position="top-left">
               <div className="flex items-start gap-1.5">
                 <FilterPanel
@@ -1499,10 +1360,8 @@ export function ReachabilityMap({
           style={{ maxHeight: mapHeight ?? MAP_HEIGHT }}
         >
           <Summary
-            // Suspending has to reach the panel too, or the canvas un-greys
-            // the machines outside the filter while the column beside it goes
-            // on describing only the chosen ones. An empty set here is what
-            // "no filter" means everywhere else.
+            // Suspending must reach the panel too, or it keeps describing only the chosen
+            // machines while the canvas un-greys the rest.
             chosen={filterActive ? chosen : EMPTY_SET}
             direction={direction}
             isVisible={isMatch}
@@ -1534,11 +1393,7 @@ export function ReachabilityMap({
                 key={`${warning.section ?? "-"}:${warning.ruleIndex ?? "-"}:${warning.message}`}
               >
                 <span className="flex-1">{warning.message}</span>
-                {/*
-                  Only rule-scoped warnings can be located. A parse failure has
-                  no rule to jump to, so it gets no affordance rather than one
-                  that goes nowhere.
-                */}
+                {/* Only rule-scoped warnings can be located; a parse failure has no rule. */}
                 {warning.ruleIndex !== undefined ? (
                   <JumpToRule
                     disabled={unsaved}
@@ -1820,8 +1675,8 @@ function FlowNode({ id, data }: NodeProps<FlowRfNode>) {
         ) : null}
       </div>
 
-      {/* Kept in tab order (opacity/pointer-events instead of hidden) and
-          outside the dimmed box so keyboard and pointer users can inspect any node. */}
+      {/* Faded rather than hidden so it stays in tab order, and outside the dimmed box
+          so pointer users can inspect any node. */}
       {onInspect ? (
         <button
           aria-label={`Inspect ${label}`}
@@ -1848,11 +1703,6 @@ function FlowNode({ id, data }: NodeProps<FlowRfNode>) {
 
 const nodeTypes = { flow: FlowNode };
 
-/**
- * Where the line joining two node centres crosses the border of `node`. Gives
- * each overview edge the shortest possible run between two boxes, instead of
- * anchoring it to a fixed handle and sweeping around.
- */
 function nodeCentre(node: InternalNode<Node>) {
   return {
     x: node.internals.positionAbsolute.x + (node.measured?.width ?? 0) / 2,
@@ -1861,11 +1711,8 @@ function nodeCentre(node: InternalNode<Node>) {
 }
 
 /**
- * Where the line towards `other` leaves this node's box, with the lane offset
- * applied FIRST — post-shifting a point already on the boundary slides it
- * along and often back inside, burying the arrowhead. Walks from the offset
- * point out to the first edge crossed (slab method), so the result is on the
- * boundary whatever the lane.
+ * Applies the lane offset before finding the border: shifting a point already on it
+ * slides it along and often inside, burying the arrowhead.
  */
 function borderPoint(
   node: InternalNode<Node>,
@@ -1974,7 +1821,6 @@ function FloatingEdge({ id, source, target, style, markerEnd, data }: EdgeProps<
   );
 }
 
-/** Unit vector at right angles to the line from `from` to `to`. */
 function perpendicular(
   from: { x: number; y: number },
   to: { x: number; y: number },
@@ -1985,7 +1831,6 @@ function perpendicular(
   return { x: -dy / length, y: dx / length };
 }
 
-/** Focus-view bezier edge: handles both one-way and two-way flows with reduced-motion streaming and multiplicity badges. */
 function FocusEdge({
   id,
   sourceX,
@@ -2091,7 +1936,6 @@ const edgeTypes = { floating: FloatingEdge, focus: FocusEdge };
 
 interface SummaryProps {
   direction: Direction;
-  /** The filter, which decides both what this describes and how. */
   chosen: Set<string>;
   /** Whether a peer survives the node filter, so the lists match the canvas. */
   isVisible: (id: string) => boolean;
@@ -2108,10 +1952,8 @@ interface SummaryProps {
 }
 
 /**
- * Follows the filter and changes mode at two, as the greying does. One
- * machine: everything it talks to — a single machine has no "between", so the
- * panel would empty at the moment you picked something. Two or more: only what
- * passes between them.
+ * Follows the filter, changing mode at two like the greying. One machine: everything
+ * it talks to, since one machine has no "between". Two or more: what passes between.
  */
 function Summary({
   chosen,
@@ -2154,9 +1996,8 @@ function Summary({
     );
   }
 
-  // With exactly one machine chosen it is the subject, whether it got there by
-  // a click or by being inspected. `selected` is the fallback for a hand-made
-  // URL that focuses a node without filtering it.
+  // One chosen machine is the subject; `selected` covers a hand-made URL that focuses
+  // a node without filtering it.
   const subject = chosen.size === 1 ? [...chosen][0] : selected;
 
   if (!subject) {
@@ -2203,9 +2044,7 @@ function NodeSummary({
   selected,
 }: NodeSummaryProps) {
   const node = nodes.find((n) => n.id === selected);
-  // The panel lists exactly what the map is drawing, so the direction filter
-  // applies here too — otherwise "Inbound" shows one thing on the canvas and
-  // another in the rules beside it.
+  // The direction filter applies here too, so the panel matches what the canvas draws.
   const allOutbound = direction === "in" ? [] : groupByRule(evaluation.edges, selected, "out");
   const allInbound = direction === "out" ? [] : groupByRule(evaluation.edges, selected, "in");
 
@@ -2213,8 +2052,7 @@ function NodeSummary({
     groups.filter((group) => group.peers.some(isVisible));
   const outbound = surviving(allOutbound);
   const inbound = surviving(allInbound);
-  // Nothing left to show, but the node is not isolated — its peers are simply
-  // filtered out. Saying "isolated" here would be a lie.
+  // Peers filtered out, not missing: calling the node isolated would be wrong.
   const hiddenByFilter =
     outbound.length === 0 && inbound.length === 0 && allOutbound.length + allInbound.length > 0;
 
@@ -2276,9 +2114,7 @@ interface FlowGrouping {
 }
 
 /**
- * Traffic permitted between the chosen machines, one entry per direction of
- * each conversation. Grouped by flow, not by rule: rule-first repeated a pair
- * once per rule, and again within a card for each dst alias that reached it.
+ * Grouped by flow, not rule, so a pair is not repeated per rule and per dst alias.
  * `focus` narrows to one machine's own conversations, for the inspect view.
  */
 function groupBetween(
@@ -2347,8 +2183,7 @@ function BetweenSummary({
   const name = (id: string) => labels.get(id) ?? id;
   const flows = groupBetween(evaluation.edges, chosen, selected, direction);
 
-  // Both legs of one conversation sit together, so a two-way pair reads as a
-  // pair instead of turning up twice in unrelated places down the column.
+  // Sort both legs of a conversation together so a two-way pair reads as one.
   const pairName = (flow: FlowGrouping) => [name(flow.src), name(flow.dst)].sort().join(" ");
   const ordered = [...flows].sort(
     (a, b) => pairName(a).localeCompare(pairName(b)) || name(a.src).localeCompare(name(b.src)),
@@ -2362,9 +2197,7 @@ function BetweenSummary({
       </div>
 
       {ordered.length === 0 ? (
-        // Said out loud, because the map is still full of lines: those run to
-        // machines outside the selection, and a blank column here would read
-        // as the panel having broken rather than as an answer.
+        // Said out loud: with the map still full of lines, a blank column would look broken.
         <p className="text-muted text-xs">
           {selected
             ? `No policy connects ${name(selected)} to the other selected machines.`
@@ -2379,8 +2212,7 @@ function BetweenSummary({
           </h4>
           <ul className="divide-line divide-y">
             {ordered.map((flow) => {
-              // Direction only means something against a reference point, so
-              // the rails stay neutral in the overview, where none exists.
+              // Direction needs a reference point, so rails stay neutral in the overview.
               const accent =
                 selected === null
                   ? ACCENT.selected
@@ -2397,8 +2229,6 @@ function BetweenSummary({
                   <p className="text-fg break-words">
                     {name(flow.src)} <span className="text-muted">→</span> {name(flow.dst)}
                   </p>
-                  {/* Its rules in succession underneath, which is the shape of
-                      the question: this flow, permitted by these. */}
                   <ul className="mt-1 space-y-1">
                     {flow.rules.map((rule) => (
                       <li className="flex items-center gap-2" key={ruleKey(rule)}>
@@ -2447,9 +2277,7 @@ function RuleGroup({
   peerLabel,
   title,
 }: RuleGroupProps) {
-  // The panel lists what the canvas is showing, so a filtered-out peer drops
-  // out of the rule that mentions it — and a rule left describing nobody drops
-  // out entirely.
+  // Match the canvas: filtered-out peers drop out, and so does a rule left with none.
   const visible = groups
     .map((group) => ({ ...group, peers: group.peers.filter(isVisible) }))
     .filter((group) => group.peers.length > 0);
@@ -2463,14 +2291,8 @@ function RuleGroup({
         {title}
         <span className="text-muted">({visible.length})</span>
       </h4>
-      {/*
-        A rail instead of a box. Six boxed cards in a narrow column is 24 border
-        segments all competing with the text; one tinted left edge per row plus
-        a shared hairline reads as a single list — and the tint carries the
-        direction, which otherwise lives only in the header that scrolls away.
-        The rule's own src → dst text is deliberately absent here: when scanning
-        many rules it was noise, and the magnifying glass goes to the source.
-      */}
+      {/* Tinted rails, not boxed cards, so borders do not compete with text. The rule's own
+          src → dst is left out: the magnifier opens the source. */}
       <ul className="divide-line divide-y">
         {visible.map((group) => (
           <li
@@ -2522,10 +2344,8 @@ function EdgeSummary({
   const [first] = flows;
   const twoWay = flows.length > 1;
 
-  // Direction only means something relative to a node. In the focused view
-  // that is the node being inspected, so a leg leaving it is outbound and
-  // takes the same emerald the map and the node summary use. The overview has
-  // no such reference point, so both legs stay neutral there.
+  // Direction is relative to the inspected node; the overview has none, so both legs
+  // stay neutral there.
   const accentFor = (flow: AclEdge) =>
     selected === null ? ACCENT.selected : flow.src === selected ? ACCENT.out : ACCENT.in;
 
@@ -2545,12 +2365,7 @@ function EdgeSummary({
         </button>
       </div>
 
-      {/*
-        One section per direction. Rules can exist both ways between the same
-        pair, and which way a rule runs is the whole question — so each section
-        states its own source → destination rather than relying on the header,
-        which cannot describe both at once.
-      */}
+      {/* One section per direction, each naming its own ends: the header cannot say both. */}
       {flows.map((flow) => (
         <div className="mb-3 last:mb-0" key={edgeId(flow)}>
           {twoWay ? (
@@ -2575,12 +2390,7 @@ function EdgeSummary({
                 >
                   <div className="flex items-center gap-2">
                     <RuleBadge index={rule.ruleIndex} section={rule.section} />
-                    {/*
-                      Protocol only. This card lists the ports in full below,
-                      and `summarisePorts` prints values rather than a count at
-                      three or fewer — so a short rule said "any · 9200, 9300,
-                      9980" and then said it again two lines down.
-                    */}
+                    {/* Protocol only: the ports are listed in full below. */}
                     <span className="text-muted ml-auto truncate font-mono">
                       {rule.proto ?? "any"}
                     </span>
@@ -2591,12 +2401,7 @@ function EdgeSummary({
                       section={rule.section}
                     />
                   </div>
-                  {/*
-                    Endpoints as the policy writes them — but only the dst
-                    tokens that actually matched this flow. Printing the rule's
-                    whole dst list buried the card in destinations belonging to
-                    other pairs.
-                  */}
+                  {/* Only the dst tokens that matched this flow, not the rule's whole dst list. */}
                   {source ? (
                     <p className="text-muted mt-1 font-mono break-words">
                       {source.src.join(", ")} → {rule.dstAliases.join(", ")}
@@ -2632,11 +2437,7 @@ interface FlowRule {
   dstAliases: string[];
 }
 
-/**
- * One card per rule, not per matched destination. A rule naming several dsts
- * that all resolve to the same machine produced a separate identical-looking
- * card for each; the ports and matched tokens belong together.
- */
+/** One card per rule: dsts resolving to the same machine would otherwise repeat it. */
 function mergeFlowRules(rules: EdgeRule[]): FlowRule[] {
   const byIndex = new Map<string, FlowRule>();
 
@@ -2660,11 +2461,7 @@ function mergeFlowRules(rules: EdgeRule[]): FlowRule[] {
   return [...byIndex.values()].sort(compareRules);
 }
 
-/**
- * The ports a flow permits: the payload of the card, so it takes the
- * full-strength colour. Capped by token count rather than by lines, since how
- * many fit on a line depends on the panel width.
- */
+/** Capped by token count, not lines: how many fit on a line depends on the panel width. */
 function PortList({ ports }: { ports: PortRange[] }) {
   const [expanded, setExpanded] = useState(false);
   const tokens = portTokens(ports);
@@ -2690,11 +2487,7 @@ function PortList({ ports }: { ports: PortRange[] }) {
   );
 }
 
-/**
- * Open this rule in the editor. Icon only, and it sits on the card's header
- * line — the label was identical on every card, so spelling it out added a
- * whole row of repeated text per rule.
- */
+/** Icon only: a label would repeat identically on every card. */
 function JumpToRule({
   disabled,
   onJump,
@@ -2708,9 +2501,8 @@ function JumpToRule({
   section: RuleSection;
   token?: string;
 }) {
-  // Rendered as a plain icon rather than a disabled <button>: the tooltip's
-  // own trigger is a button (so nesting one would be invalid), and a natively
-  // disabled control often swallows the hover that would explain itself.
+  // A plain icon, not a disabled <button>: the tooltip trigger is already a button, and
+  // a disabled control often swallows the hover that would explain it.
   if (disabled) {
     return (
       <Tooltip content="Save or discard the ACL to use this tool">
@@ -2739,10 +2531,8 @@ function JumpToRule({
 }
 
 /**
- * A square icon control that keeps its explanation when disabled. Uses `title`
- * rather than `~/components/tooltip`, whose trigger is itself a button; the
- * disabled form is a span, since a disabled button swallows the hover that
- * would explain why.
+ * Uses `title`, not `~/components/tooltip` (whose trigger is a button). Disabled, it is
+ * a span, since a disabled button swallows the hover that would explain it.
  */
 function IconButton({
   active = false,
@@ -2800,15 +2590,9 @@ interface FilterItem {
   haystack: string;
 }
 
-/** Clear of the canvas edge, so the panel never runs flush into the border. */
 const PANEL_EDGE_GAP = 24;
 
-/**
- * Drag the bottom-right corner to grow the picker. Right and down only: the
- * panel is anchored top-left, so the other way would have to move it. Floored
- * at its natural size (captured on the first drag) and ceilinged at the canvas
- * edge. Not persisted — a scratch adjustment for one search.
- */
+/** Right and down only: the panel is anchored top-left, so growing the other way would move it. */
 function usePanelResize() {
   const ref = useRef<HTMLDivElement>(null);
   const natural = useRef<{ width: number; height: number } | null>(null);
@@ -2822,8 +2606,7 @@ function usePanelResize() {
     event.stopPropagation();
 
     const start = panel.getBoundingClientRect();
-    // Before the first drag the panel is at its natural size, so this is the
-    // smallest it can honestly go.
+    // Before the first drag the panel is at its natural size: the floor.
     natural.current ??= { width: start.width, height: start.height };
     const min = natural.current;
 
@@ -2851,10 +2634,8 @@ function usePanelResize() {
     };
 
     const onUp = () => {
-      // Only if it is still held: the browser releases implicitly, and calling
-      // this on a pointer it no longer has throws NotFoundError — which would
-      // abort the handler before the listeners came off and leave the panel
-      // resizing after the button was let go.
+      // Only if still held: releasing a pointer the browser already released throws, which
+      // would skip removing the listeners and leave the panel resizing.
       if (handle.hasPointerCapture(event.pointerId)) {
         handle.releasePointerCapture(event.pointerId);
       }
@@ -2909,10 +2690,8 @@ function FilterPanel({
   const unchosen = (items: FilterItem[]) =>
     items.filter((item) => !chosen.has(item.id) && matches(item));
 
-  // Everything the term matches, chosen or not — a hit is a hit, and the ticked
-  // ones are pinned to the top of the list whether or not they match. With no
-  // term there is nothing to act on in bulk: "select all" over the whole roster
-  // is the same as choosing nothing, which is already the default.
+  // Chosen or not, a hit is a hit. No term means nothing to bulk-act on: "select all"
+  // over the whole roster equals no filter.
   const hits = term.length === 0 ? [] : [...machines, ...extras].filter(matches);
   const allHitsChosen = hits.length > 0 && hits.every((item) => chosen.has(item.id));
 
@@ -2984,12 +2763,8 @@ function FilterPanel({
           placeholder="Name, tag, owner or IP"
           value={search}
         />
-        {/* Clears the term first and closes only once there is nothing to
-            clear. Sitting inside the search field it reads as the field's own
-            clear button, so closing the whole panel on the first press loses
-            work the user was in the middle of. Same progressive dismissal as
-            the background click, which closes this panel before it touches the
-            selection behind it. */}
+        {/* Clears the term first, closing only once empty: inside the field it reads as the
+            field's own clear button. */}
         <button
           aria-label={search.length > 0 ? "Clear the search" : "Close the filter"}
           className="focus-ring text-muted hover:text-fg shrink-0 rounded p-0.5"
@@ -3026,11 +2801,8 @@ function FilterPanel({
         </div>
       ) : undefined}
 
-      {/* Capped until resized, then it takes whatever the drag gave it — the
-          list is the only part worth growing. `min-h-0` or a flex child
-          refuses to shrink below its content and the panel overflows.
-          20rem holds eight rows of name-plus-tags with room for a group
-          heading, which is enough to compare machines without scrolling. */}
+      {/* `min-h-0` or the flex child refuses to shrink below its content and overflows.
+          20rem fits eight rows plus a group heading. */}
       <div className={cn("overflow-y-auto", size === null ? "max-h-80" : "min-h-0 flex-1")}>
         {picked.length > 0 ? (
           <>
@@ -3076,9 +2848,7 @@ function FilterPanel({
       </div>
 
       <div className="border-line flex items-center justify-between gap-2 border-t pt-1.5">
-        {/* Says so plainly: suspended is the state in which none of the filter
-            controls below do anything, and a bare count does not hint at it.
-            Suspending and clearing themselves live in the toolbar now. */}
+        {/* Says so plainly: while suspended, none of the controls below do anything. */}
         <span className="text-muted">
           {chosen.size === 0
             ? "Showing all"
@@ -3113,11 +2883,7 @@ function FilterPanel({
         ) : null}
       </div>
 
-      {/*
-        Two hairlines in the corner, the conventional grip. A button rather
-        than a div so it is focusable and announced; the pointer handler does
-        the work, and there is nothing for a plain activation to do.
-      */}
+      {/* A button so it is focusable and announced; the pointer handler does the work. */}
       <button
         aria-label="Resize the filter panel"
         className={cn(
@@ -3143,12 +2909,7 @@ function RuleBadge({ index, section }: { index: number; section: RuleSection }) 
   );
 }
 
-/**
- * The machines a rule resolved to, labelled with the direction so they are not
- * confused with the rule's own src → dst aliases directly above. Capped,
- * because one wildcard rule would otherwise dump the whole tailnet into the
- * panel.
- */
+/** Labelled by direction so it is not mistaken for the rule's aliases; capped for wildcards. */
 function PeerList({ label, names }: { label: string; names: string[] }) {
   const [expanded, setExpanded] = useState(false);
   const limit = 3;
@@ -3157,11 +2918,7 @@ function PeerList({ label, names }: { label: string; names: string[] }) {
 
   return (
     <p className="mt-1 break-words">
-      {/*
-        Machines carry the full-strength colour and ports stay muted monospace,
-        so the two kinds of value in a card are told apart at a glance rather
-        than read.
-      */}
+      {/* Machines full-strength, ports muted monospace, to tell them apart at a glance. */}
       <span className="text-muted">{label} </span>
       <span className="text-fg">{shown.join(", ")}</span>
       {hidden > 0 ? (
@@ -3561,12 +3318,7 @@ function edgeAriaLabel(
   return multiplicity > 1 ? `${base}, ${multiplicity} aggregated flows` : base;
 }
 
-/**
- * Mirror the app's theme onto React Flow, which styles its own controls and
- * background. Headplane puts an explicit `.dark`/`.light` on <html> and
- * otherwise follows the system preference — the same three states React Flow
- * accepts, so this maps across directly.
- */
+/** Headplane's `.dark`/`.light`/system states map directly onto React Flow's colour modes. */
 function useColorMode(): "light" | "dark" | "system" {
   const [mode, setMode] = useState<"light" | "dark" | "system">("system");
 

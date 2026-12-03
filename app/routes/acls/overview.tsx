@@ -11,8 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-// Aliased: this module also exports a route-level ErrorBoundary, which is the
-// thing we are specifically trying not to reach.
+// Aliased: this module exports its own route-level ErrorBoundary.
 import { ErrorBoundary as RenderErrorBoundary } from "react-error-boundary";
 import {
   isRouteErrorResponse,
@@ -70,11 +69,8 @@ function isTabValue(value: string | null): value is TabValue {
 }
 
 /**
- * The reachability map stores its selection in the URL so browser back/forward
- * navigate between focused nodes. Those params are purely client-side, so a
- * node click must not refetch the policy and machine list — and must not
- * disturb the unsaved editor buffer. Anything else (including the explicit
- * revalidation after a save) still goes through as normal.
+ * The map keeps its selection in client-only URL params; changing only those
+ * must not refetch the loader or reset the unsaved editor buffer.
  */
 export const shouldRevalidate: ShouldRevalidateFunction = ({
   currentUrl,
@@ -125,25 +121,17 @@ export default function Page({
 
   const fetcher = useFetcher<ActionResult>();
   const [searchParams, setSearchParams] = useSearchParams();
-  // The tab is in the URL, so any tab can be the first one rendered, and the
-  // `.client` panels have nothing to render on the server.
+  // Any tab can render first (it is in the URL), and `.client` panels have no server render.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const disabled = !access || !writable; // Disable if no permission or not writable
 
-  // The tab lives in the URL so that "show this rule in the file" is a real
-  // history entry: Back returns to the map tab with its selection intact.
+  // In the URL so "show this rule in the file" is a history entry Back can undo.
   const tabParam = searchParams.get("tab");
   const tab: TabValue = isTabValue(tabParam) ? tabParam : "rules";
 
-  // Ranges are scanned from the LIVE buffer, not the saved policy — unsaved
-  // edits shift every offset, and highlighting the wrong rule is worse than
-  // not highlighting at all.
-  //
-  // The buffer is deliberately read through a ref rather than being a
-  // dependency: locateRules walks the whole policy, the result is consumed
-  // once per jump, and depending on the text would rescan on every keystroke
-  // for as long as the params stayed in the URL.
+  // Scan the live buffer, since unsaved edits shift offsets. Read through a ref
+  // so each keystroke does not rescan the whole policy.
   const bufferRef = useRef(codePolicy);
   bufferRef.current = codePolicy;
 
@@ -157,8 +145,7 @@ export default function Page({
     try {
       const rule = locateRules(buffer, sectionParam).find((range) => range.index === ruleParam);
       if (!rule) return undefined;
-      // Narrow to the offending token when one was named; fall back to the
-      // whole rule if it cannot be found, e.g. after an edit moved it.
+      // Fall back to the whole rule when an edit moved the token.
       if (tokenParam) return locateRuleToken(buffer, rule, tokenParam) ?? rule;
       return rule;
     } catch {
@@ -195,8 +182,7 @@ export default function Page({
     [parsed, users],
   );
 
-  // The structured editors round-trip through the policy text, so the file
-  // editor, the diff view and Save all work off one source of truth.
+  // Round-trip through the text so the file editor, diff and Save share one source of truth.
   function applyPolicy(next: Policy) {
     setCodePolicy(serializePolicy(next));
   }
@@ -334,8 +320,7 @@ export default function Page({
             {hydrated ? (
               <LazyEditor
                 highlight={highlight}
-                // Identifies the jump itself: it changes when you ask for a
-                // different rule or token, and not when you edit the buffer.
+                // Changes per jump, not per buffer edit.
                 highlightKey={`${sectionParam}:${ruleRaw ?? ""}:${tokenParam ?? ""}`}
                 isDisabled={disabled}
                 onChange={setCodePolicy}
@@ -361,13 +346,7 @@ export default function Page({
           </div>
         </TabsPanel>
         <TabsPanel value="map">
-          {/*
-            The map is a read-only view built on a lot of assumptions about
-            policy shape, and it has only been exercised against a handful of
-            real ones. If it fails it must fail alone: the editor on the other
-            tab may be holding unsaved changes, and the route-level
-            ErrorBoundary would replace the entire page.
-          */}
+          {/* A map crash must not reach the route ErrorBoundary and lose unsaved edits. */}
           <RenderErrorBoundary
             fallback={
               <div className="flex flex-col items-center gap-2.5 py-8">
@@ -381,12 +360,7 @@ export default function Page({
             }
           >
             <Suspense fallback={<Fallback />}>
-              {/*
-                Fed the SAVED policy, not the editor buffer: this map describes
-                what Headscale is actually enforcing right now. `unsaved` lets
-                it say so when the buffer has diverged, rather than quietly
-                showing something other than your draft.
-              */}
+              {/* The saved policy, i.e. what Headscale enforces; `unsaved` flags a diverged draft. */}
               {hydrated ? (
                 <LazyMap
                   nodes={nodes}
@@ -401,11 +375,6 @@ export default function Page({
           </RenderErrorBoundary>
         </TabsPanel>
       </Tabs>
-      {/*
-        Editing controls, so they only belong to the editing tabs. The map is a
-        read-only view of the same buffer — showing Save under it implies the
-        map is something you are composing.
-      */}
       {tab === "map" ? undefined : (
         <>
           <Button

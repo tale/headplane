@@ -1,5 +1,3 @@
-// Top-level orchestration: policy text + nodes -> directional reachability.
-
 import {
   type AclEdge,
   type AclEvaluation,
@@ -13,11 +11,7 @@ import {
 import { parsePolicy } from "./parse";
 import { buildContext, cidrCovers, type EvalContext, expandAlias } from "./resolve";
 
-/**
- * A wildcard rule on a large tailnet is quadratic: 500 nodes and one `*:*`
- * rule is 249,500 edges, which no browser will draw. Stop and say so rather
- * than locking up the tab on somebody else's policy.
- */
+// A wildcard rule is quadratic in nodes; past this the browser cannot draw the map.
 const MAX_EDGES = 20_000;
 
 export function evaluatePolicy(policyText: string, nodes: AclNode[]): AclEvaluation {
@@ -29,8 +23,7 @@ export function evaluatePolicy(policyText: string, nodes: AclNode[]): AclEvaluat
   let truncated = false;
 
   for (const rule of [...policy.acls, ...policy.grants]) {
-    // Alias resolution reports problems against whichever rule is current, so
-    // a warning can be traced back to the line that caused it.
+    // Warnings raised during expansion are attributed to the current rule.
     ctx.section = rule.section;
     ctx.ruleIndex = rule.index;
     // src cannot contain autogroup:self/internet — expanded once.
@@ -93,7 +86,6 @@ function dedupeWarnings(warnings: AclWarning[]): AclWarning[] {
   return [...seen.values()];
 }
 
-/** Attach each off-mesh subnet to the nodes advertising a route that covers it. */
 function subnetInfos(ctx: EvalContext): SubnetInfo[] {
   return [...ctx.subnets].map(([id, cidr]) => ({
     id,
@@ -123,12 +115,10 @@ export function adjacency(
   return new Map([...map].map(([k, v]) => [k, [...v]]));
 }
 
-// Context-free alias expansions for UI tooltips. autogroup:self is omitted by
-// construction (it needs a counterpart, so it has no static answer).
+// autogroup:self is omitted: it needs a counterpart, so it has no static expansion.
 function staticExpansions(ctx: EvalContext): Map<string, NodeId[]> {
   const out = new Map<string, NodeId[]>();
-  // The side must match how the alias is actually used: expanding a src-only
-  // CIDR as a dst would mint a subnet pseudo-node that no rule points at.
+  // A src-only CIDR expanded as a dst would mint a subnet node no rule points at.
   const record = (alias: string, side: "src" | "dst") => {
     if (out.has(alias)) return;
     out.set(alias, [...expandAlias(alias, ctx, { side })]);

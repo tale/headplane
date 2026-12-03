@@ -1,6 +1,3 @@
-// Alias resolution: turn a policy token into the set of nodes it matches.
-// See the token catalogue in the header comment of the previous revision.
-
 import {
   type AclNode,
   type AclPolicy,
@@ -12,15 +9,14 @@ import {
 } from "./model";
 
 interface Cidr {
-  // IPv4 only for now (this fork's policies are v4). v6 tokens fall back to
-  // exact-string match against node ips; see matchIp.
+  // IPv4 only; v6 tokens fall back to exact-string match (see matchCidrInto).
   net: number;
   mask: number;
 }
 
 interface IndexedNode {
   node: AclNode;
-  v4: number[]; // parsed IPv4 addresses
+  v4: number[];
   v6: string[]; // raw IPv6 strings, for exact-match fallback
 }
 
@@ -34,19 +30,11 @@ export interface EvalContext {
   /** Off-mesh subnet pseudo-nodes discovered during expansion: id -> cidr. */
   subnets: Map<NodeId, string>;
   warnings: AclWarning[];
-  /**
-   * The rule being expanded, set by evaluate.ts as it walks acls[] and
-   * grants[]. Alias resolution has no rule context of its own, but a warning
-   * without one cannot be located in the policy.
-   */
+  /** Set by evaluate.ts so a warning can point back at the rule being expanded. */
   section?: RuleSection;
   ruleIndex?: number;
 }
 
-/**
- * Record a problem against whichever rule is currently being expanded, and
- * against the specific token at fault where there is one.
- */
 function warn(ctx: EvalContext, message: string, token?: string): void {
   ctx.warnings.push({ message, section: ctx.section, ruleIndex: ctx.ruleIndex, token });
 }
@@ -102,14 +90,12 @@ export function expandAlias(alias: string, ctx: EvalContext, opts: ExpandOptions
     return expandAutogroup(alias, ctx, opts);
   }
 
-  // Host alias -> its CIDR, then IP match.
   const hostCidr = ctx.policy.hosts[alias];
   if (hostCidr != null) {
     matchCidrOrSubnet(out, hostCidr, ctx, opts, alias);
     return out;
   }
 
-  // Raw CIDR or IP.
   if (looksLikeIp(alias)) {
     matchCidrOrSubnet(out, alias, ctx, opts, alias);
     return out;
@@ -171,9 +157,8 @@ function expandGroup(group: string, ctx: EvalContext, seen: Set<string>): Set<No
 // --- IP / CIDR helpers (IPv4) ----------------------------------------------
 
 /**
- * Match a CIDR against the tailnet. If nothing matches, the range is off-mesh:
- * as a dst it becomes a subnet pseudo-node so the map can draw it, as a src it
- * is only reported — a subnet has no node for an edge to originate from.
+ * An unmatched range is off-mesh: as a dst it becomes a subnet node; as a src
+ * it is only reported, since a subnet has no node for an edge to start from.
  */
 function matchCidrOrSubnet(
   out: Set<NodeId>,
@@ -203,7 +188,7 @@ function matchCidrInto(out: Set<NodeId>, token: string, ctx: EvalContext): boole
   let matched = false;
   const cidr = parseCidr(token);
   if (!cidr) {
-    // Not v4 — fall back to exact string match (covers v6 tokens).
+    // Not v4: exact string match (covers v6 tokens).
     for (const ix of ctx.indexed)
       if (ix.v6.includes(token)) {
         out.add(ix.node.id);
@@ -221,11 +206,7 @@ function matchCidrInto(out: Set<NodeId>, token: string, ctx: EvalContext): boole
   return matched;
 }
 
-/**
- * True if CIDR `outer` fully contains `inner` — used to find which node's
- * approved routes serve a subnet. Masks are contiguous, so a numerically
- * smaller mask is the broader prefix.
- */
+/** True if `outer` contains `inner`. Masks are contiguous, so a smaller mask is a broader prefix. */
 export function cidrCovers(outer: string, inner: string): boolean {
   if (outer === inner) return true;
   const o = parseCidr(outer);
