@@ -24,6 +24,9 @@
   --color-bad-subtle: var(--hp-bad-subtle);
   --color-danger: var(--hp-danger);
   --color-backdrop: var(--hp-backdrop);
+  --color-flow-both: var(--hp-flow-both);
+  --color-flow-both-subtle: var(--hp-flow-both-subtle);
+  --color-flow-idle: var(--hp-flow-idle);
 
   --shadow-overlay: var(--hp-shadow-overlay);
 }
@@ -51,6 +54,9 @@
   --hp-bad: #ef7a70;
   --hp-bad-subtle: #3a201e;
   --hp-danger: #c23b32;
+  --hp-flow-both: #c785db;
+  --hp-flow-both-subtle: #2c1e33;
+  --hp-flow-idle: #7d7772;
   --hp-backdrop: rgb(0 0 0 / 0.6);
   --hp-shadow-overlay: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 40px -12px rgb(0 0 0 / 0.7);
   color-scheme: dark;
@@ -80,6 +86,9 @@
     --hp-bad: #c23b32;
     --hp-bad-subtle: #fbeceb;
     --hp-danger: #c23b32;
+    --hp-flow-both: #8f3fa3;
+    --hp-flow-both-subtle: #f5edf8;
+    --hp-flow-idle: #857e78;
     --hp-backdrop: rgb(31 30 30 / 0.3);
     --hp-shadow-overlay: 0 1px 2px rgb(31 30 30 / 0.05), 0 8px 24px -6px rgb(31 30 30 / 0.12);
     color-scheme: light;

@@ -7,7 +7,10 @@ import {
 import { isDataWithApiError } from "~/server/headscale/api/error-client";
 import { nodesResource, usersResource } from "~/server/headscale/live-store";
 import { Capabilities } from "~/server/web/roles";
+import type { AclNode } from "~/utils/acl/model";
+import { toAclNode } from "~/utils/acl/to-node";
 import log from "~/utils/log";
+import { mapNodes } from "~/utils/node-info";
 
 import type { Route } from "./+types/overview";
 
@@ -34,6 +37,9 @@ export async function aclLoader({ request, context }: Route.LoaderArgs) {
     // Context for the visual editor; both are optional.
     users: [] as string[],
     tagUsage: [] as { tag: string; nodes: string[] }[],
+    // For the reachability map, each empty without its read capability.
+    nodes: [] as AclNode[],
+    mapUsers: [] as string[],
   };
 
   // Try to load the ACL policy from the API.
@@ -56,6 +62,13 @@ export async function aclLoader({ request, context }: Route.LoaderArgs) {
     flags.tagUsage = Array.from(usage.entries())
       .map(([tag, nodes]) => ({ tag, nodes }))
       .sort((a, b) => a.tag.localeCompare(b.tag));
+
+    if (auth.can(principal, Capabilities.read_machines)) {
+      flags.nodes = mapNodes(nodesSnap.data).map(toAclNode);
+    }
+    if (auth.can(principal, Capabilities.read_users)) {
+      flags.mapUsers = flags.users;
+    }
   } catch (error) {
     log.warn("api", "Failed to load ACL editor context: %s", String(error));
   }
