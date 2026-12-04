@@ -52,7 +52,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   try {
     const { principal, api } = await getRequestApi(request);
 
-    const user = isUserPrincipal(principal)
+    const user: {
+      email?: string;
+      name: string;
+      picture?: string;
+      subject: string;
+      username?: string;
+    } = isUserPrincipal(principal)
       ? {
           email: principal.profile.email,
           name: principal.profile.name,
@@ -86,8 +92,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       if (isUserPrincipal(principal) && principal.user.headscaleUserId) {
         try {
           const usersSnap = await headscaleLiveStore.get(usersResource, api);
-          if (!usersSnap.data.some((u) => u.id === principal.user.headscaleUserId)) {
+          const linked = usersSnap.data.find((u) => u.id === principal.user.headscaleUserId);
+          if (!linked) {
             await auth.unlinkHeadscaleUser(principal.user.id);
+          } else if (user.picture === undefined && linked.profilePicUrl) {
+            // Sign-ins without a picture (an auth proxy that sends only a
+            // username) show the linked Headscale user's, as on the users page.
+            user.picture = linked.profilePicUrl;
           }
         } catch {
           // API call failed, skip validation

@@ -40,7 +40,8 @@ server:
 Each request needs `user_header`, `Remote-User` by default. Its value becomes
 the account's identity in Headplane, as `proxy:<value>`, so it has to stay the
 same for each person. The email, name and `picture_header` headers are
-optional and fill in the profile.
+optional and fill in the profile. Without `picture_header`, an account linked to
+a Headscale user shows that user's profile picture.
 
 Roles and account linking work as described in
 [Users & roles](/features/users-roles).
