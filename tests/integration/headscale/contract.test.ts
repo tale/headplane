@@ -239,20 +239,39 @@ for (const version of testedVersions()) {
         });
       });
 
-      test.runIf(!hasStableKeyIds)("tag-only keys and listAll aren't available", async () => {
-        expect(api.preAuthKeys.listAll).toBeUndefined();
-        const message = await rejection(
-          api.preAuthKeys.create({
-            user: null,
-            reusable: false,
-            ephemeral: false,
-            expiration: null,
-            aclTags: ["tag:server"],
-          }),
-        );
+      test.runIf(hasStableKeyIds)("a deleted key is gone from every list", async () => {
+        const user = await tailnet.user(unique("pakdelete"));
+        const key = await api.preAuthKeys.create({
+          user: user.id,
+          reusable: false,
+          ephemeral: false,
+          expiration: null,
+          aclTags: null,
+        });
 
-        expect(message).toBe("User not found");
+        await api.preAuthKeys.delete!(key);
+        expect((await api.preAuthKeys.listAll!()).find((k) => k.id === key.id)).toBeUndefined();
+        expect(await api.preAuthKeys.listForUser(user.id)).toEqual([]);
       });
+
+      test.runIf(!hasStableKeyIds)(
+        "tag-only keys, listAll and delete aren't available",
+        async () => {
+          expect(api.preAuthKeys.listAll).toBeUndefined();
+          expect(api.preAuthKeys.delete).toBeUndefined();
+          const message = await rejection(
+            api.preAuthKeys.create({
+              user: null,
+              reusable: false,
+              ephemeral: false,
+              expiration: null,
+              aclTags: ["tag:server"],
+            }),
+          );
+
+          expect(message).toBe("User not found");
+        },
+      );
     });
 
     test("API keys are listed by prefix", async () => {

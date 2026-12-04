@@ -4,14 +4,16 @@ import type { PreAuthKey, User } from "~/types";
 import { formatTimeDelta, formatTimeUntil } from "~/utils/time";
 import { getUserDisplayName } from "~/utils/user";
 
+import DeleteAuthKey from "./dialogs/delete-auth-key";
 import ExpireAuthKey from "./dialogs/expire-auth-key";
 
 interface Props {
   authKey: PreAuthKey;
   user: User | null;
+  canDelete: boolean;
 }
 
-export default function AuthKeyRow({ authKey, user }: Props) {
+export default function AuthKeyRow({ authKey, user, canDelete }: Props) {
   const createdAt = new Date(authKey.createdAt);
   const expiration = new Date(authKey.expiration);
   const isPastExpiry = expiration < new Date();
@@ -48,8 +50,9 @@ export default function AuthKeyRow({ authKey, user }: Props) {
       >
         {formatTimeDelta(createdAt)}
       </TableCell>
-      <TableCell className="py-1.5 text-right align-middle">
-        {!isPastExpiry && !isSpent && user && <ExpireAuthKey authKey={authKey} user={user} />}
+      <TableCell className="py-1.5 text-right align-middle whitespace-nowrap">
+        {!isPastExpiry && !isSpent && <ExpireAuthKey authKey={authKey} user={user} />}
+        {canDelete && <DeleteAuthKey authKey={authKey} user={user} />}
       </TableCell>
     </tr>
   );

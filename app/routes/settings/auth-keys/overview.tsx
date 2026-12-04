@@ -112,6 +112,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   return {
     access: canGenerateAny || canGenerateOwn,
+    canDelete: api.preAuthKeys.delete !== undefined,
     currentHeadscaleUserId: isUserPrincipal(principal) ? principal.user.headscaleUserId : undefined,
     currentSubject: isUserPrincipal(principal) ? principal.user.subject : undefined,
     keys,
@@ -143,6 +144,7 @@ export default function Page({
     users,
     url,
     access,
+    canDelete,
     selfServiceOnly,
     currentHeadscaleUserId,
     currentSubject,
@@ -266,7 +268,7 @@ export default function Page({
                   <TableHeader>User</TableHeader>
                   <TableHeader>Expires</TableHeader>
                   <TableHeader>Created</TableHeader>
-                  <TableHeader className="w-20">
+                  <TableHeader className="w-32">
                     <span className="sr-only">Actions</span>
                   </TableHeader>
                 </tr>
@@ -280,7 +282,9 @@ export default function Page({
                     return null;
                   }
 
-                  return <AuthKeyRow authKey={key} key={key.id} user={user} />;
+                  return (
+                    <AuthKeyRow authKey={key} canDelete={canDelete} key={key.id} user={user} />
+                  );
                 })}
               </TableBody>
             </Table>
