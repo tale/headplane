@@ -9,6 +9,7 @@ export interface AclNode {
   name: string; // givenName || name
   ips: string[]; // ipAddresses, used for CIDR/host-alias matching
   user?: string; // User.name without the trailing "@" (see to-node.ts)
+  userAliases?: string[]; // email and provider identifier, which Headscale also matches
   tags: string[]; // e.g. ["tag:web"]; forced tags + advertised, as Headscale reports
   routes: string[]; // approvedRoutes — needed for autogroup:internet / subnet dsts
   hasExitNode: boolean; // approved 0.0.0.0/0 or ::/0

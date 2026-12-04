@@ -48,6 +48,7 @@ export function buildContext(policy: AclPolicy, nodes: AclNode[]): EvalContext {
   for (const node of nodes) {
     byId.set(node.id, node);
     if (node.user) push(byUser, normalizeUser(node.user), node.id);
+    for (const alias of node.userAliases ?? []) push(byUser, alias, node.id);
     for (const tag of node.tags) push(byTag, tag, node.id);
 
     const v4: number[] = [];
@@ -131,6 +132,10 @@ function expandAutogroup(alias: string, ctx: EvalContext, opts: ExpandOptions): 
         if (n.user && normalizeUser(n.user) === owner && n.tags.length === 0) out.add(n.id);
       return out;
     }
+    case "autogroup:danger-all":
+      if (opts.side === "src") for (const n of ctx.nodes) out.add(n.id);
+      else warn(ctx, `autogroup:danger-all is not valid as a dst`, "autogroup:danger-all");
+      return out;
     default:
       warn(ctx, `Unknown autogroup "${alias}"`, alias);
       return out;
@@ -155,6 +160,7 @@ function expandGroup(group: string, ctx: EvalContext, seen: Set<string>): Set<No
 }
 
 // --- IP / CIDR helpers (IPv4) ----------------------------------------------
+// shortcut: IPv6 prefixes only match exact addresses; add v6 prefix math if policies use them.
 
 /**
  * An unmatched range is off-mesh: as a dst it becomes a subnet node; as a src
@@ -239,6 +245,8 @@ function v4ToInt(ip: string): number | null {
 }
 
 function looksLikeIp(token: string): boolean {
+  // Headscale reads any token with "@" as a user, such as a provider URL plus "@".
+  if (token.includes("@")) return false;
   return token.includes("/") || token.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(token);
 }
 

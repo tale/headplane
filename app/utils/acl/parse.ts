@@ -1,4 +1,4 @@
-import { hasPortSpec, parsePolicy as parsePolicyFile } from "~/utils/acl-policy";
+import { hasPortSpec, PORT_SPEC, parsePolicy as parsePolicyFile } from "~/utils/acl-policy";
 
 import type { AclPolicy, AclRule, AclWarning, DstEntry, PortRange, Protocol } from "./model";
 
@@ -8,8 +8,6 @@ export interface ParseResult {
 }
 
 const FULL_RANGE: PortRange = { start: 0, end: 65535 };
-// Headscale takes one port or range per grant `ip` entry.
-const GRANT_PORTS = /^(\*|\d{1,5}(-\d{1,5})?)$/;
 
 export function parsePolicy(policyText: string): ParseResult {
   const parsed = parsePolicyFile(policyText);
@@ -82,7 +80,7 @@ export function parseGrantIp(spec: string): { proto?: Protocol; ports: PortRange
   if (parts.length > 2) return null;
   const proto = parts.length === 2 ? parts[0] : undefined;
   const ports = parts[parts.length - 1];
-  if (proto === "" || !GRANT_PORTS.test(ports)) return null;
+  if (proto === "" || !PORT_SPEC.test(ports)) return null;
 
   return { proto: proto === "*" ? undefined : proto, ports: parsePorts(ports) };
 }

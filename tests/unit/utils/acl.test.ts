@@ -11,7 +11,7 @@ import {
   subnetNodeId,
 } from "~/utils/acl/model";
 import { aggregateByUser, sortByOwner, userNodeId } from "~/utils/acl/owners";
-import { parseDst, parsePolicy, parsePorts } from "~/utils/acl/parse";
+import { parseDst, parseGrantIp, parsePolicy, parsePorts } from "~/utils/acl/parse";
 import {
   countPorts,
   formatPorts,
@@ -447,6 +447,46 @@ describe("ACL evaluator", () => {
   });
 
   describe("alias expansion", () => {
+    test("a user is also matched by email and provider identifier, as Headscale does", () => {
+      const carol = node({
+        id: "6",
+        user: "carol",
+        userAliases: ["carol@example.com", "https://idp.example.com/c4r0l"],
+        ips: ["100.64.0.6"],
+      });
+      const nodes = [...NODES, carol];
+
+      expect(
+        pairs(
+          policyOf(`{ "action": "accept", "src": ["carol@example.com"], "dst": ["bob:*"] }`),
+          nodes,
+        ),
+      ).toEqual(new Set(["6>3"]));
+      expect(
+        pairs(
+          policyOf(
+            `{ "action": "accept", "src": ["https://idp.example.com/c4r0l@"], "dst": ["bob:*"] }`,
+          ),
+          nodes,
+        ),
+      ).toEqual(new Set(["6>3"]));
+    });
+
+    test("autogroup:danger-all is every node as a src and rejected as a dst", () => {
+      expect(
+        pairs(
+          policyOf(`{ "action": "accept", "src": ["autogroup:danger-all"], "dst": ["bob:*"] }`),
+        ),
+      ).toEqual(new Set(["1>3", "2>3", "4>3", "5>3"]));
+
+      const { edges, warnings } = evaluatePolicy(
+        policyOf(`{ "action": "accept", "src": ["alice"], "dst": ["autogroup:danger-all:*"] }`),
+        NODES,
+      );
+      expect(edges).toEqual([]);
+      expect(warnings.some((w) => w.token === "autogroup:danger-all")).toBe(true);
+    });
+
     test("a bare user token matches all of that user's nodes", () => {
       expect(pairs(policyOf(`{ "action": "accept", "src": ["alice"], "dst": ["bob:*"] }`))).toEqual(
         new Set(["1>3", "2>3"]),
@@ -846,12 +886,26 @@ describe("ACL evaluator", () => {
 
     test("an ip entry Headscale would reject is skipped, never widened", () => {
       const { edges, warnings } = evaluatePolicy(
-        grantsOf(`{ "src": ["alice"], "dst": ["tag:web"], "ip": ["tcp:22,80", "tcp:http"] }`),
+        grantsOf(`{ "src": ["alice"], "dst": ["tag:web"], "ip": ["tcp:http"] }`),
         NODES,
       );
 
       expect(edges).toEqual([]);
-      expect(warnings.filter((w) => w.section === "grants" && w.ruleIndex === 0)).toHaveLength(2);
+      expect(warnings.filter((w) => w.section === "grants" && w.ruleIndex === 0)).toHaveLength(1);
+    });
+
+    test("an ip entry can list several ports, as Headscale accepts", () => {
+      expect(parseGrantIp("tcp:22,80")).toEqual({
+        proto: "tcp",
+        ports: [
+          { start: 22, end: 22 },
+          { start: 80, end: 80 },
+        ],
+      });
+      expect(parseGrantIp("443,8000-8100")?.ports).toEqual([
+        { start: 443, end: 443 },
+        { start: 8000, end: 8100 },
+      ]);
     });
 
     test("autogroup:self in a grant stays within each owner", () => {

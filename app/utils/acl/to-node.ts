@@ -11,6 +11,9 @@ export function toAclNode(node: PopulatedNode): AclNode {
     name: node.givenName || node.name,
     ips: node.ipAddresses,
     user: node.user?.name, // undefined for tag-only nodes (Headscale 0.28+)
+    userAliases: [node.user?.email, node.user?.providerId].filter(
+      (alias): alias is string => !!alias,
+    ),
     tags: node.tags,
     routes: node.customRouting.subnetApprovedRoutes,
     hasExitNode: node.customRouting.exitApproved,

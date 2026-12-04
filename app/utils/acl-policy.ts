@@ -291,7 +291,7 @@ export function asUserReference(user: string): string {
 }
 
 // `*`, a single port, a range, or a comma separated list of either.
-const PORT_SPEC = /^(\*|\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*)$/;
+export const PORT_SPEC = /^(\*|\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*)$/;
 
 // Headscale splits a destination on its *last* colon, so `fd7a::1:22` is
 // `fd7a::1` on port 22. The tail only counts as a port when what precedes it is
