@@ -46,7 +46,10 @@ export async function createTailnet(options: TailnetOptions = {}) {
     await setPolicy(options.policy);
   }
 
-  async function user(name: string, profile: { email?: string; displayName?: string } = {}) {
+  async function user(
+    name: string,
+    profile: { email?: string; displayName?: string; pictureUrl?: string } = {},
+  ) {
     const [found] = await api.users.list({ name });
     return found ?? (await api.users.create({ name, ...profile }));
   }
