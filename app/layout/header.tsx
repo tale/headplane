@@ -121,17 +121,17 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
             <MenuContent align="end">
               <MenuItem>
                 <Link external to="https://headplane.net">
-                  Docs
+                  Headplane docs
                 </Link>
               </MenuItem>
               <MenuItem>
                 <Link external to="https://headscale.net">
-                  Headscale
+                  Headscale website
                 </Link>
               </MenuItem>
               <MenuItem>
                 <Link external to="https://tailscale.com/download">
-                  Download
+                  Download Tailscale
                 </Link>
               </MenuItem>
             </MenuContent>
