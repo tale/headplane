@@ -6,7 +6,7 @@ import FilterDropdown from "~/components/filter-dropdown";
 import Link from "~/components/link";
 import PageError from "~/components/page-error";
 import PageHeader from "~/components/page-header";
-import { Table, TableBody, TableHeader } from "~/components/table";
+import { SortHeader, type SortDirection, Table, TableBody, TableHeader } from "~/components/table";
 import {
   appConfigContext,
   authContext,
@@ -128,13 +128,22 @@ export const clientAction = toastClientAction;
 const STATUS_OPTIONS = [
   { value: "active", label: "Active" },
   { value: "expired", label: "Expired" },
-  { value: "reusable", label: "Reusable" },
-  { value: "ephemeral", label: "Ephemeral" },
+] as const;
+
+const YES_NO = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
 ] as const;
 
 type Status = (typeof STATUS_OPTIONS)[number]["value"];
+type YesNo = (typeof YES_NO)[number]["value"];
+type SortField = "user" | "expires" | "created";
 
 const TAG_ONLY = "__tag_only";
+
+function matchesYesNo(filter: YesNo | null, value: boolean) {
+  return filter === null || (filter === "yes") === value;
+}
 
 export default function Page({
   loaderData: {
@@ -150,6 +159,12 @@ export default function Page({
 }: Route.ComponentProps) {
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [status, setStatus] = useState<Status | null>("active");
+  const [reusable, setReusable] = useState<YesNo | null>(null);
+  const [ephemeral, setEphemeral] = useState<YesNo | null>(null);
+  const [used, setUsed] = useState<YesNo | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
+  const [sortField, setSortField] = useState<SortField>("created");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const allKeys = keys.flatMap(({ preAuthKeys }) => preAuthKeys);
 
   const userOptions = [
@@ -159,8 +174,26 @@ export default function Page({
     ...(keys.some(({ user }) => user === null) ? [{ value: TAG_ONLY, label: "Tags only" }] : []),
   ];
 
+  const tagOptions = [...new Set(allKeys.flatMap((key) => key.aclTags))]
+    .sort()
+    .map((value) => ({ value, label: value }));
+
+  function handleSort(field: SortField) {
+    if (field === sortField) {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+      return;
+    }
+
+    setSortField(field);
+    setSortDirection(field === "created" ? "desc" : "asc");
+  }
+
   const filteredKeys = useMemo(() => {
     const now = new Date();
+    const direction = sortDirection === "asc" ? 1 : -1;
+    const names = new Map(users.map((user) => [user.id, getUserDisplayName(user)]));
+    const userName = (key: PreAuthKey) => names.get(key.user?.id ?? "") ?? "";
+
     return keys
       .filter(({ user }) => {
         if (selectedUser === null) {
@@ -177,21 +210,27 @@ export default function Page({
       .filter((key) => {
         const isPastExpiry = new Date(key.expiration) < now;
 
-        switch (status) {
-          case null:
-            return true;
-          case "ephemeral":
-            return key.ephemeral;
-          case "reusable":
-            return key.reusable;
-          case "expired":
-            return isPastExpiry;
-          case "active":
-            return !isPastExpiry;
-        }
+        return (
+          (status === null || (status === "expired") === isPastExpiry) &&
+          matchesYesNo(reusable, key.reusable) &&
+          matchesYesNo(ephemeral, key.ephemeral) &&
+          matchesYesNo(used, key.used) &&
+          (tag === null || key.aclTags.includes(tag))
+        );
       })
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  }, [keys, selectedUser, status]);
+      .sort((a, b) => {
+        switch (sortField) {
+          case "user":
+            return userName(a).localeCompare(userName(b)) * direction;
+          case "expires":
+            return (Date.parse(a.expiration) - Date.parse(b.expiration)) * direction;
+          case "created":
+            return (Date.parse(a.createdAt) - Date.parse(b.createdAt)) * direction;
+        }
+      });
+  }, [keys, users, selectedUser, status, reusable, ephemeral, used, tag, sortField, sortDirection]);
+
+  const sortProps = { sortField, sortDirection, onSort: handleSort };
 
   return (
     <>
@@ -250,6 +289,27 @@ export default function Page({
               options={STATUS_OPTIONS}
               value={status}
             />
+            <FilterDropdown
+              label="Reusable"
+              onChange={(value) => setReusable(value as YesNo | null)}
+              options={YES_NO}
+              value={reusable}
+            />
+            <FilterDropdown
+              label="Ephemeral"
+              onChange={(value) => setEphemeral(value as YesNo | null)}
+              options={YES_NO}
+              value={ephemeral}
+            />
+            <FilterDropdown
+              label="Used"
+              onChange={(value) => setUsed(value as YesNo | null)}
+              options={YES_NO}
+              value={used}
+            />
+            {tagOptions.length > 0 && (
+              <FilterDropdown label="Tag" onChange={setTag} options={tagOptions} value={tag} />
+            )}
             <span className="text-muted ml-auto text-xs tabular-nums">
               {filteredKeys.length} {filteredKeys.length === 1 ? "key" : "keys"}
             </span>
@@ -263,9 +323,19 @@ export default function Page({
               <thead>
                 <tr>
                   <TableHeader>Key</TableHeader>
-                  <TableHeader>User</TableHeader>
-                  <TableHeader>Expires</TableHeader>
-                  <TableHeader>Created</TableHeader>
+                  <SortHeader field="user" {...sortProps}>
+                    User
+                  </SortHeader>
+                  <TableHeader>Tags</TableHeader>
+                  <TableHeader>Reusable</TableHeader>
+                  <TableHeader>Ephemeral</TableHeader>
+                  <TableHeader>Used</TableHeader>
+                  <SortHeader field="expires" {...sortProps}>
+                    Expires
+                  </SortHeader>
+                  <SortHeader field="created" {...sortProps}>
+                    Created
+                  </SortHeader>
                   <TableHeader className="w-20">
                     <span className="sr-only">Actions</span>
                   </TableHeader>
