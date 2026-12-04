@@ -45,6 +45,10 @@ function expire(as: string, form: Record<string, string>) {
   return app.call(action, "/settings/auth-keys", { as, form: { intent: "expire", ...form } });
 }
 
+function remove(as: string, form: Record<string, string>) {
+  return app.call(action, "/settings/auth-keys", { as, form: { intent: "delete", ...form } });
+}
+
 async function keysFor(user: User) {
   return app.api.preAuthKeys.listForUser(user.id);
 }
@@ -123,6 +127,42 @@ describe("self-service auth keys", () => {
     expect((await keysFor(bob))[0].expiration).toBe(key.expiration);
   });
 
+  test("a viewer can delete their own key", async () => {
+    const cookie = await signInAsAlice();
+    await create(cookie, { user_id: alice.id });
+    const [key] = await keysFor(alice);
+
+    expect(statusOf(await remove(cookie, { key_id: key.id, user_id: alice.id }))).toBe(200);
+    expect(await keysFor(alice)).toEqual([]);
+  });
+
+  test("a viewer can't delete someone else's key", async () => {
+    const { cookie: admin } = await app.signIn("admin");
+    await create(admin, { user_id: bob.id });
+    const [key] = await keysFor(bob);
+
+    const cookie = await signInAsAlice();
+    expect(statusOf(await remove(cookie, { key_id: key.id, user_id: bob.id }))).toBe(403);
+    expect(statusOf(await remove(cookie, { key_id: key.id, user_id: alice.id }))).toBe(404);
+    expect(statusOf(await remove(cookie, { key_id: key.id }))).toBe(403);
+    expect(await keysFor(bob)).toHaveLength(1);
+  });
+
+  // Tag-only keys have no user to check, so only callers who can manage every
+  // key may touch them.
+  test("a viewer can't expire or delete a tag-only key", async () => {
+    const { cookie: admin } = await app.signIn("admin");
+    await create(admin, { tags: tag });
+    const [key] = await tagOnlyKeys();
+
+    const cookie = await signInAsAlice();
+    for (const change of [expire, remove]) {
+      expect(statusOf(await change(cookie, { key_id: key.id }))).toBe(403);
+      expect(statusOf(await change(cookie, { key_id: key.id, user_id: alice.id }))).toBe(404);
+    }
+    expect(await tagOnlyKeys()).toEqual([key]);
+  });
+
   test("a viewer only sees their own user and keys", async () => {
     const { cookie: admin } = await app.signIn("admin");
     await create(admin, { user_id: alice.id });
@@ -153,4 +193,17 @@ describe("self-service auth keys", () => {
     const tagOnly = data.keys.find(({ user }) => user === null)!.preAuthKeys;
     expect(tagOnly.filter((key) => key.aclTags.includes(tag))).toHaveLength(1);
   });
+});
+
+test("an admin can expire and delete a tag-only key", async () => {
+  const { cookie } = await app.signIn("admin");
+  await create(cookie, { tags: tag });
+  const [key] = await tagOnlyKeys();
+
+  expect(statusOf(await expire(cookie, { key_id: key.id }))).toBe(200);
+  const [expired] = await tagOnlyKeys();
+  expect(new Date(expired.expiration).getTime()).toBeLessThanOrEqual(Date.now());
+
+  expect(statusOf(await remove(cookie, { key_id: key.id }))).toBe(200);
+  expect(await tagOnlyKeys()).toEqual([]);
 });

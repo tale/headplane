@@ -46,7 +46,33 @@ export const authKeysAction = createAction({
       }
     }
 
-    return { principal, api, canGenerateAny, requireOwnUser };
+    // Look the key up from Headscale rather than trusting the submitted ids:
+    // a user's key through that user (after the ownership check), a tag-only
+    // key (0.28+) only for callers who can manage every key.
+    async function findKey(keyId: string, userId: string) {
+      let keys;
+      if (userId) {
+        await requireOwnUser(userId);
+        keys = await api.preAuthKeys.listForUser(userId);
+      } else {
+        if (!canGenerateAny) {
+          throw new ActionError("You can only manage your own auth keys.", 403);
+        }
+        if (!api.preAuthKeys.listAll) {
+          throw new ActionError("Tag-only auth keys need Headscale 0.28 or newer.");
+        }
+        keys = (await api.preAuthKeys.listAll()).filter((key) => !key.user);
+      }
+
+      const key = keys.find((key) => key.id === keyId);
+      if (!key) {
+        throw new ActionError("This auth key no longer exists.", 404);
+      }
+
+      return key;
+    }
+
+    return { principal, api, canGenerateAny, requireOwnUser, findKey };
   },
   intents: {
     create: {
@@ -87,20 +113,23 @@ export const authKeysAction = createAction({
       },
     },
     expire: {
-      fields: { key_id: id, user_id: id },
-      async handler(input, { api, requireOwnUser }) {
-        await requireOwnUser(input.user_id);
-
-        // From 0.28 expiring only names the key, so find it among the keys of
-        // the user just checked rather than trusting the submitted id.
-        const keys = await api.preAuthKeys.listForUser(input.user_id);
-        const key = keys.find((key) => key.id === input.key_id);
-        if (!key) {
-          throw new ActionError("This auth key no longer exists.", 404);
-        }
-
+      fields: { key_id: id, user_id: v.optional(v.string(), "") },
+      async handler(input, { api, findKey }) {
+        const key = await findKey(input.key_id, input.user_id);
         await api.preAuthKeys.expire(key);
         return ok("Auth key expired");
+      },
+    },
+    delete: {
+      fields: { key_id: id, user_id: v.optional(v.string(), "") },
+      async handler(input, { api, findKey }) {
+        if (!api.preAuthKeys.delete) {
+          throw new ActionError("Deleting auth keys needs Headscale 0.28 or newer.");
+        }
+
+        const key = await findKey(input.key_id, input.user_id);
+        await api.preAuthKeys.delete(key);
+        return ok("Auth key deleted");
       },
     },
   },

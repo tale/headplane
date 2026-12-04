@@ -25,6 +25,12 @@ export interface PreAuthKeyApi {
   create(opts: CreatePreAuthKeyOptions): Promise<PreAuthKey>;
 
   expire(key: PreAuthKey): Promise<void>;
+
+  /**
+   * Delete a key for good. Only present when
+   * `capabilities.preAuthKeysHaveStableIds` is true (Headscale 0.28+).
+   */
+  delete?: (key: PreAuthKey) => Promise<void>;
 }
 
 export function makePreAuthKeyApi(
@@ -84,6 +90,15 @@ export function makePreAuthKeyApi(
         preAuthKeys: PreAuthKey[];
       }>({ method: "GET", path: "v1/preauthkey", apiKey });
       return preAuthKeys;
+    };
+
+    api.delete = async (key) => {
+      await transport.request({
+        method: "DELETE",
+        path: "v1/preauthkey",
+        apiKey,
+        query: { id: key.id },
+      });
     };
   }
 

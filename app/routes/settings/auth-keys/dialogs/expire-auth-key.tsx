@@ -4,14 +4,14 @@ import type { PreAuthKey, User } from "~/types";
 
 interface ExpireAuthKeyProps {
   authKey: PreAuthKey;
-  user: User;
+  user: User | null;
 }
 
 export default function ExpireAuthKey({ authKey, user }: ExpireAuthKeyProps) {
   return (
     <ActionDialog
       description="The key stops working for new devices right away."
-      fields={{ key_id: authKey.id, user_id: user.id }}
+      fields={{ key_id: authKey.id, user_id: user?.id ?? "" }}
       intent="expire"
       isDestructive
       submitLabel="Expire key"
