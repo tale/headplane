@@ -12,12 +12,12 @@ import { nodesResource } from "~/server/headscale/live-store";
 import { ActionError, createAction } from "~/server/web/actions";
 import { Capabilities } from "~/server/web/roles";
 import { invalid, list, ok } from "~/utils/form";
-import { normalizeAuthRequestId, normalizeRegistrationKey } from "~/utils/register-key";
+import { normalizeSshCheckId, normalizeRegistrationKey } from "~/utils/register-key";
 
 import { machineName } from "./schemas";
 
 const nodeId = v.pipe(v.string(), v.minLength(1));
-const authId = v.pipe(v.string(), v.minLength(1, "Paste the authentication request."));
+const authId = v.pipe(v.string(), v.minLength(1, "Paste the SSH check's ID or link."));
 const toggle = v.picklist(["true", "false"]);
 
 export const machineAction = createAction({
@@ -72,34 +72,41 @@ export const machineAction = createAction({
         return redirect(`/machines/${node.id}`);
       },
     },
-    // A pending authentication request: an interactive login waiting for
-    // approval, or a Tailscale SSH `check`. Headscale has no endpoint to list
-    // them, so the request's ID comes from the device (or a link to it).
-    approve_auth: {
+    // A Tailscale SSH session waiting on a `check` rule. Headscale has no
+    // endpoint to list them, so the ID comes from the client's banner (or a
+    // link to it). A node waiting to register is the `register` intent's.
+    approve_ssh_check: {
       capability: Capabilities.write_machines,
       fields: { auth_id: authId },
       async handler(input, { api, capabilities, refresh }) {
-        const id = requireAuthRequestId(input.auth_id, capabilities.authRequestsCanBeDecided);
+        const id = requireSshCheckId(
+          input.auth_id,
+          capabilities.sshChecksCanBeDecided,
+          "Approving",
+        );
         if (typeof id !== "string") {
           return id;
         }
 
-        await decideAuthRequest(() => api.auth.approve(id));
-        await refresh();
-        return ok("Authentication request approved");
+        await decideSshCheck(() => api.auth.approve(id));
+        return ok("SSH check approved");
       },
     },
-    reject_auth: {
+    reject_ssh_check: {
       capability: Capabilities.write_machines,
       fields: { auth_id: authId },
       async handler(input, { api, capabilities }) {
-        const id = requireAuthRequestId(input.auth_id, capabilities.authRequestsCanBeDecided);
+        const id = requireSshCheckId(
+          input.auth_id,
+          capabilities.sshChecksCanBeDecided,
+          "Rejecting",
+        );
         if (typeof id !== "string") {
           return id;
         }
 
-        await decideAuthRequest(() => api.auth.reject(id));
-        return ok("Authentication request rejected");
+        await decideSshCheck(() => api.auth.reject(id));
+        return ok("SSH check rejected");
       },
     },
     rename: {
@@ -191,28 +198,29 @@ export const machineAction = createAction({
   },
 });
 
-function requireAuthRequestId(value: string, supported: boolean) {
+function requireSshCheckId(value: string, supported: boolean, verb: "Approving" | "Rejecting") {
   if (!supported) {
-    throw new ActionError("Approving authentication requests needs Headscale 0.29 or newer.");
+    throw new ActionError(`${verb} SSH checks needs Headscale 0.29 or newer.`);
   }
 
-  const id = normalizeAuthRequestId(value);
+  const id = normalizeSshCheckId(value);
   if (!id) {
     return invalid({
-      auth_id: "Paste the hskey-authreq-... ID or the link the device printed.",
+      auth_id:
+        "Paste the hskey-authreq-... ID or the /auth/ link the SSH client printed. A /register/ link is a machine waiting to register: use Register machine key.",
     });
   }
 
   return id;
 }
 
-// Headscale answers 404 for a request it no longer holds: already decided,
-// or the device stopped waiting.
-async function decideAuthRequest(decide: () => Promise<void>) {
+// Headscale answers 404 for a check it no longer holds: already decided, or
+// the SSH client stopped waiting.
+async function decideSshCheck(decide: () => Promise<void>) {
   await decide().catch((error: unknown) => {
     if (isDataWithApiError(error) && error.data.statusCode === 404) {
       throw new ActionError(
-        "Headscale has no such request: it was already decided, or the device stopped waiting.",
+        "Headscale has no such SSH check: it was already decided, or the client stopped waiting.",
         404,
       );
     }

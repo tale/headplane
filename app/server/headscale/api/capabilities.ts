@@ -58,12 +58,14 @@ export interface Capabilities {
   readonly policySupportsGrants: boolean;
 
   /**
-   * A pending authentication request (an interactive login waiting for
-   * approval, or a Tailscale SSH `check`) can be approved or rejected
-   * through `POST /api/v1/auth/approve` and `POST /api/v1/auth/reject`.
+   * A Tailscale SSH session waiting on an SSH rule with `"action": "check"`
+   * can be approved or rejected through `POST /api/v1/auth/approve` and
+   * `POST /api/v1/auth/reject`. These only decide check requests: a node
+   * waiting to register is still registered with `node/register`, since
+   * approving its request without a node just issues a new auth URL.
    * Introduced in 0.29.0.
    */
-  readonly authRequestsCanBeDecided: boolean;
+  readonly sshChecksCanBeDecided: boolean;
 }
 
 export function capabilitiesFor(version: ServerVersion): Capabilities {
@@ -74,6 +76,6 @@ export function capabilitiesFor(version: ServerVersion): Capabilities {
     registerKeyIncludesAuthReqPrefix: gte(version, "0.29.0"),
     keyExpiryCanBeDisabled: gte(version, "0.29.0"),
     policySupportsGrants: gte(version, "0.29.0"),
-    authRequestsCanBeDecided: gte(version, "0.29.0"),
+    sshChecksCanBeDecided: gte(version, "0.29.0"),
   };
 }

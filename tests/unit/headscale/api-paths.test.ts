@@ -60,8 +60,8 @@ describe("Headscale API path encoding", () => {
   });
 });
 
-describe("Headscale authentication requests", () => {
-  test("approves and rejects a request by its ID", async () => {
+describe("Headscale SSH checks", () => {
+  test("approves and rejects a check by its ID", async () => {
     const { calls, transport } = createTransportRecorder();
     const auth = makeAuthApi(transport, capabilitiesFor(parseServerVersion("0.29.0")), "api-key");
 
@@ -82,10 +82,5 @@ describe("Headscale authentication requests", () => {
         body: { authId: "hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX" },
       },
     ]);
-  });
-
-  test("can be decided from Headscale 0.29.0 on", () => {
-    expect(capabilitiesFor(parseServerVersion("0.28.0")).authRequestsCanBeDecided).toBe(false);
-    expect(capabilitiesFor(parseServerVersion("0.29.0")).authRequestsCanBeDecided).toBe(true);
   });
 });

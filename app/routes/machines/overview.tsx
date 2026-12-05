@@ -101,7 +101,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     server: config.headscale.url,
     supportsNodeOwnerChange: supportsNodeOwnerChange,
     supportsDisablingKeyExpiry: supportsDisablingKeyExpiry,
-    supportsDecidingAuthRequests: headscale.capabilities.authRequestsCanBeDecided,
+    supportsDecidingSshChecks: headscale.capabilities.sshChecksCanBeDecided,
     users,
     writable: writablePermission,
   };
@@ -128,8 +128,16 @@ const ROUTE_MATCH: Record<string, (n: PopulatedNode) => boolean> = {
 
 export default function Page({ loaderData }: Route.ComponentProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  // A link to review a pending authentication request opens its dialog.
-  const authRequestId = searchParams.get("auth_request") ?? undefined;
+  // A link to a waiting SSH check opens its dialog; closing it drops the
+  // parameter, so a reload does not reopen an already decided check.
+  const sshCheckId = searchParams.get("ssh_check") ?? undefined;
+  function clearSshCheck() {
+    if (searchParams.has("ssh_check")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("ssh_check");
+      setSearchParams(next, { replace: true });
+    }
+  }
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
@@ -256,10 +264,11 @@ export default function Page({ loaderData }: Route.ComponentProps) {
       <PageHeader
         actions={
           <NewMachine
-            authRequestId={authRequestId}
+            onSshCheckClosed={clearSshCheck}
+            sshCheckId={sshCheckId}
             disabledKeys={[
               ...(loaderData.preAuth ? [] : ["pre-auth"]),
-              ...(loaderData.supportsDecidingAuthRequests ? [] : ["auth-request"]),
+              ...(loaderData.supportsDecidingSshChecks ? [] : ["ssh-check"]),
             ]}
             isDisabled={!loaderData.writable}
             server={loaderData.publicServer ?? loaderData.server}

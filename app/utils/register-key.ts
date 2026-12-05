@@ -45,17 +45,22 @@ function normalizeRegistrationToken(value: string): string | null {
   return null;
 }
 
-const authRequestUrlPattern = /\/auth\/([^\s?#/]+)/;
+const sshCheckUrlPattern = /\/auth\/([^\s?#/]+)/;
 
 /**
- * The `hskey-authreq-<id>` of a pending authentication request, from the
- * ID itself, from text containing it (the `# To authenticate, visit: …`
- * banner of a Tailscale SSH check), or from a Headscale `/auth/<id>` URL.
- * Returns null for anything else, including a legacy machine key.
+ * The `hskey-authreq-<id>` of a Tailscale SSH session waiting on a `check`
+ * rule, from the ID itself, from text containing it (the client's
+ * `# To authenticate, visit: …` banner), or from Headscale's `/auth/<id>`
+ * URL. A `/register/` link is a node waiting to register, which approving
+ * would not admit, so it returns null like anything else that is no ID.
  */
-export function normalizeAuthRequestId(value: string): string | null {
+export function normalizeSshCheckId(value: string): string | null {
   const trimmed = value.trim();
-  const urlMatch = trimmed.match(authRequestUrlPattern);
+  if (registerUrlPattern.test(trimmed)) {
+    return null;
+  }
+
+  const urlMatch = trimmed.match(sshCheckUrlPattern);
   let candidate = trimmed;
   if (urlMatch) {
     try {

@@ -8,7 +8,7 @@ import Input from "~/components/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "~/components/menu";
 import Select from "~/components/select";
 import type { User } from "~/types";
-import { normalizeAuthRequestId, normalizeRegistrationKey } from "~/utils/register-key";
+import { normalizeSshCheckId, normalizeRegistrationKey } from "~/utils/register-key";
 import { getUserDisplayName, sortUsersByDisplayName } from "~/utils/user";
 
 export interface NewMachineProps {
@@ -17,23 +17,33 @@ export interface NewMachineProps {
   isDisabled?: boolean;
   disabledKeys?: string[];
   /**
-   * A pending authentication request to review (`?auth_request=` in the
-   * page's URL), which opens the approval dialog with it filled in.
+   * A waiting SSH check to review (`?ssh_check=` in the page's URL), which
+   * opens the approval dialog with it filled in.
    */
-  authRequestId?: string;
+  sshCheckId?: string;
+  /** Called when the approval or rejection dialog closes. */
+  onSshCheckClosed?: () => void;
 }
 
-function validateAuthRequest(value: unknown) {
-  return normalizeAuthRequestId(String(value ?? ""))
+function validateSshCheck(value: unknown) {
+  return normalizeSshCheckId(String(value ?? ""))
     ? null
-    : "Paste the hskey-authreq-... ID or the link the device printed.";
+    : "Paste the hskey-authreq-... ID or the /auth/ link the SSH client printed. A /register/ link is a machine waiting to register: use Register machine key.";
 }
 
 export default function NewMachine(data: NewMachineProps) {
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
-  const canDecide = !data.disabledKeys?.includes("auth-request");
-  const [isApproveOpen, setIsApproveOpen] = useState(Boolean(data.authRequestId) && canDecide);
+  const canDecide = !data.disabledKeys?.includes("ssh-check");
+  const [isApproveOpen, setIsApproveOpen] = useState(Boolean(data.sshCheckId) && canDecide);
   const [isRejectOpen, setIsRejectOpen] = useState(false);
+  function onDecisionOpenChange(setOpen: (open: boolean) => void) {
+    return (open: boolean) => {
+      setOpen(open);
+      if (!open) {
+        data.onSshCheckClosed?.();
+      }
+    };
+  }
   const navigate = useNavigate();
 
   return (
@@ -73,40 +83,40 @@ export default function NewMachine(data: NewMachineProps) {
         />
       </ActionDialog>
       <ActionDialog
-        description="A device waiting for approval: an interactive login, or an SSH session to a machine whose access rule uses check. Approving lets it in."
-        intent="approve_auth"
-        onOpenChange={setIsApproveOpen}
+        description="An SSH session to a machine whose access rule uses check waits until it is approved. Approving lets that client in for the rule's check period."
+        intent="approve_ssh_check"
+        onOpenChange={onDecisionOpenChange(setIsApproveOpen)}
         open={isApproveOpen}
         submitLabel="Approve"
-        title="Approve an authentication request"
+        title="Approve an SSH check"
       >
         <Input
-          defaultValue={data.authRequestId}
-          description="The hskey-authreq-... ID, or the link the device printed."
-          label="Authentication request"
+          defaultValue={data.sshCheckId}
+          description="The hskey-authreq-... ID, or the /auth/ link the SSH client printed."
+          label="SSH check"
           name="auth_id"
           placeholder="hskey-authreq-XXXXXXXXXXXXXXXXXXXXXXXX"
           required
-          validate={validateAuthRequest}
+          validate={validateSshCheck}
         />
       </ActionDialog>
       <ActionDialog
-        description="The waiting device is refused: its login or SSH session does not proceed."
-        intent="reject_auth"
+        description="The waiting SSH session is refused and does not proceed."
+        intent="reject_ssh_check"
         isDestructive
-        onOpenChange={setIsRejectOpen}
+        onOpenChange={onDecisionOpenChange(setIsRejectOpen)}
         open={isRejectOpen}
         submitLabel="Reject"
-        title="Reject an authentication request"
+        title="Reject an SSH check"
       >
         <Input
-          defaultValue={data.authRequestId}
-          description="The hskey-authreq-... ID, or the link the device printed."
-          label="Authentication request"
+          defaultValue={data.sshCheckId}
+          description="The hskey-authreq-... ID, or the /auth/ link the SSH client printed."
+          label="SSH check"
           name="auth_id"
           placeholder="hskey-authreq-XXXXXXXXXXXXXXXXXXXXXXXX"
           required
-          validate={validateAuthRequest}
+          validate={validateSshCheck}
         />
       </ActionDialog>
       <Menu disabled={data.isDisabled}>
@@ -136,13 +146,13 @@ export default function NewMachine(data: NewMachineProps) {
           <MenuItem disabled={!canDecide} onClick={() => setIsApproveOpen(true)}>
             <div className="flex items-center gap-x-3">
               <ShieldCheck className="w-4" />
-              Approve authentication request
+              Approve SSH check
             </div>
           </MenuItem>
           <MenuItem disabled={!canDecide} onClick={() => setIsRejectOpen(true)}>
             <div className="flex items-center gap-x-3">
               <ShieldX className="w-4" />
-              Reject authentication request
+              Reject SSH check
             </div>
           </MenuItem>
         </MenuContent>

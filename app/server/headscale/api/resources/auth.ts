@@ -5,13 +5,13 @@ export interface AuthApi {
   /**
    * Approve a pending Headscale authentication request.
    * Used by the Headplane agent to auto-approve its own registration,
-   * and by the machines page for interactive logins and SSH checks.
+   * and by the machines page for SSH checks.
    */
   approve(authId: string): Promise<void>;
 
   /**
-   * Reject a pending Headscale authentication request (an interactive
-   * login or a Tailscale SSH `check`). The waiting client is refused.
+   * Reject a pending Tailscale SSH `check`: the waiting session is
+   * refused.
    */
   reject(authId: string): Promise<void>;
 }
