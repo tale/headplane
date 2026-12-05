@@ -55,14 +55,18 @@ export default function NewMachine(data: NewMachineProps) {
   const [reviewText, setReviewText] = useState("");
   const review = classifyWaitingRequest(reviewText);
 
+  // Closed this way, the review dialog does not call its onOpenChange (Base UI
+  // only does for closes the person makes): the paste is cleared here.
   function openRegister(key: string) {
     setRegisterKey(key);
+    setReviewText("");
     setIsReviewOpen(false);
     setIsRegisterOpen(true);
   }
 
   function openCheck(id: string, reject: boolean) {
     setCheckId(id);
+    setReviewText("");
     setIsReviewOpen(false);
     if (reject) {
       setIsRejectOpen(true);
@@ -75,6 +79,8 @@ export default function NewMachine(data: NewMachineProps) {
     return (open: boolean) => {
       setOpen(open);
       if (!open) {
+        // A reviewed or linked ID is for that one opening, not the next.
+        setCheckId(undefined);
         data.onSshCheckClosed?.();
       }
     };
@@ -86,7 +92,12 @@ export default function NewMachine(data: NewMachineProps) {
       <ActionDialog
         description="Run this on the device, then paste the key it prints."
         intent="register"
-        onOpenChange={setIsRegisterOpen}
+        onOpenChange={(open) => {
+          setIsRegisterOpen(open);
+          if (!open) {
+            setRegisterKey(undefined);
+          }
+        }}
         open={isRegisterOpen}
         submitLabel="Register"
         title="Register a machine"
@@ -215,7 +226,12 @@ export default function NewMachine(data: NewMachineProps) {
           Add machine
         </MenuTrigger>
         <MenuContent>
-          <MenuItem onClick={() => setIsReviewOpen(true)}>
+          <MenuItem
+            onClick={() => {
+              setReviewText("");
+              setIsReviewOpen(true);
+            }}
+          >
             <div className="flex items-center gap-x-3">
               <Inbox className="w-4" />
               Review a waiting request
@@ -223,7 +239,10 @@ export default function NewMachine(data: NewMachineProps) {
           </MenuItem>
           <MenuItem
             disabled={data.disabledKeys?.includes("register")}
-            onClick={() => setIsRegisterOpen(true)}
+            onClick={() => {
+              setRegisterKey(undefined);
+              setIsRegisterOpen(true);
+            }}
           >
             <div className="flex items-center gap-x-3">
               <Computer className="w-4" />
@@ -239,13 +258,25 @@ export default function NewMachine(data: NewMachineProps) {
               Create auth key
             </div>
           </MenuItem>
-          <MenuItem disabled={!canDecide} onClick={() => setIsApproveOpen(true)}>
+          <MenuItem
+            disabled={!canDecide}
+            onClick={() => {
+              setCheckId(undefined);
+              setIsApproveOpen(true);
+            }}
+          >
             <div className="flex items-center gap-x-3">
               <ShieldCheck className="w-4" />
               Approve SSH check
             </div>
           </MenuItem>
-          <MenuItem disabled={!canDecide} onClick={() => setIsRejectOpen(true)}>
+          <MenuItem
+            disabled={!canDecide}
+            onClick={() => {
+              setCheckId(undefined);
+              setIsRejectOpen(true);
+            }}
+          >
             <div className="flex items-center gap-x-3">
               <ShieldX className="w-4" />
               Reject SSH check
