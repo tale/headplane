@@ -101,6 +101,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     server: config.headscale.url,
     supportsNodeOwnerChange: supportsNodeOwnerChange,
     supportsDisablingKeyExpiry: supportsDisablingKeyExpiry,
+    supportsDecidingAuthRequests: headscale.capabilities.authRequestsCanBeDecided,
     users,
     writable: writablePermission,
   };
@@ -127,6 +128,8 @@ const ROUTE_MATCH: Record<string, (n: PopulatedNode) => boolean> = {
 
 export default function Page({ loaderData }: Route.ComponentProps) {
   const [searchParams, setSearchParams] = useSearchParams();
+  // A link to review a pending authentication request opens its dialog.
+  const authRequestId = searchParams.get("auth_request") ?? undefined;
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
@@ -253,7 +256,11 @@ export default function Page({ loaderData }: Route.ComponentProps) {
       <PageHeader
         actions={
           <NewMachine
-            disabledKeys={loaderData.preAuth ? [] : ["pre-auth"]}
+            authRequestId={authRequestId}
+            disabledKeys={[
+              ...(loaderData.preAuth ? [] : ["pre-auth"]),
+              ...(loaderData.supportsDecidingAuthRequests ? [] : ["auth-request"]),
+            ]}
             isDisabled={!loaderData.writable}
             server={loaderData.publicServer ?? loaderData.server}
             users={loaderData.users}

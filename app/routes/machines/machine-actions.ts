@@ -12,11 +12,12 @@ import { nodesResource } from "~/server/headscale/live-store";
 import { ActionError, createAction } from "~/server/web/actions";
 import { Capabilities } from "~/server/web/roles";
 import { invalid, list, ok } from "~/utils/form";
-import { normalizeRegistrationKey } from "~/utils/register-key";
+import { normalizeAuthRequestId, normalizeRegistrationKey } from "~/utils/register-key";
 
 import { machineName } from "./schemas";
 
 const nodeId = v.pipe(v.string(), v.minLength(1));
+const authId = v.pipe(v.string(), v.minLength(1, "Paste the authentication request."));
 const toggle = v.picklist(["true", "false"]);
 
 export const machineAction = createAction({
@@ -69,6 +70,36 @@ export const machineAction = createAction({
         const node = await api.nodes.register(input.user, registrationKey);
         await refresh();
         return redirect(`/machines/${node.id}`);
+      },
+    },
+    // A pending authentication request: an interactive login waiting for
+    // approval, or a Tailscale SSH `check`. Headscale has no endpoint to list
+    // them, so the request's ID comes from the device (or a link to it).
+    approve_auth: {
+      capability: Capabilities.write_machines,
+      fields: { auth_id: authId },
+      async handler(input, { api, capabilities, refresh }) {
+        const id = requireAuthRequestId(input.auth_id, capabilities.authRequestsCanBeDecided);
+        if (typeof id !== "string") {
+          return id;
+        }
+
+        await decideAuthRequest(() => api.auth.approve(id));
+        await refresh();
+        return ok("Authentication request approved");
+      },
+    },
+    reject_auth: {
+      capability: Capabilities.write_machines,
+      fields: { auth_id: authId },
+      async handler(input, { api, capabilities }) {
+        const id = requireAuthRequestId(input.auth_id, capabilities.authRequestsCanBeDecided);
+        if (typeof id !== "string") {
+          return id;
+        }
+
+        await decideAuthRequest(() => api.auth.reject(id));
+        return ok("Authentication request rejected");
       },
     },
     rename: {
@@ -159,3 +190,33 @@ export const machineAction = createAction({
     },
   },
 });
+
+function requireAuthRequestId(value: string, supported: boolean) {
+  if (!supported) {
+    throw new ActionError("Approving authentication requests needs Headscale 0.29 or newer.");
+  }
+
+  const id = normalizeAuthRequestId(value);
+  if (!id) {
+    return invalid({
+      auth_id: "Paste the hskey-authreq-... ID or the link the device printed.",
+    });
+  }
+
+  return id;
+}
+
+// Headscale answers 404 for a request it no longer holds: already decided,
+// or the device stopped waiting.
+async function decideAuthRequest(decide: () => Promise<void>) {
+  await decide().catch((error: unknown) => {
+    if (isDataWithApiError(error) && error.data.statusCode === 404) {
+      throw new ActionError(
+        "Headscale has no such request: it was already decided, or the device stopped waiting.",
+        404,
+      );
+    }
+
+    throw error;
+  });
+}

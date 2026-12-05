@@ -44,3 +44,27 @@ function normalizeRegistrationToken(value: string): string | null {
 
   return null;
 }
+
+const authRequestUrlPattern = /\/auth\/([^\s?#/]+)/;
+
+/**
+ * The `hskey-authreq-<id>` of a pending authentication request, from the
+ * ID itself, from text containing it (the `# To authenticate, visit: …`
+ * banner of a Tailscale SSH check), or from a Headscale `/auth/<id>` URL.
+ * Returns null for anything else, including a legacy machine key.
+ */
+export function normalizeAuthRequestId(value: string): string | null {
+  const trimmed = value.trim();
+  const urlMatch = trimmed.match(authRequestUrlPattern);
+  let candidate = trimmed;
+  if (urlMatch) {
+    try {
+      candidate = decodeURIComponent(urlMatch[1]);
+    } catch {
+      return null;
+    }
+  }
+
+  const match = candidate.match(authRequestKeySearchPattern);
+  return match ? match[0] : null;
+}

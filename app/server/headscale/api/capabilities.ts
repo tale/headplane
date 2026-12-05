@@ -56,6 +56,14 @@ export interface Capabilities {
    * 0.29.0.
    */
   readonly policySupportsGrants: boolean;
+
+  /**
+   * A pending authentication request (an interactive login waiting for
+   * approval, or a Tailscale SSH `check`) can be approved or rejected
+   * through `POST /api/v1/auth/approve` and `POST /api/v1/auth/reject`.
+   * Introduced in 0.29.0.
+   */
+  readonly authRequestsCanBeDecided: boolean;
 }
 
 export function capabilitiesFor(version: ServerVersion): Capabilities {
@@ -66,5 +74,6 @@ export function capabilitiesFor(version: ServerVersion): Capabilities {
     registerKeyIncludesAuthReqPrefix: gte(version, "0.29.0"),
     keyExpiryCanBeDisabled: gte(version, "0.29.0"),
     policySupportsGrants: gte(version, "0.29.0"),
+    authRequestsCanBeDecided: gte(version, "0.29.0"),
   };
 }

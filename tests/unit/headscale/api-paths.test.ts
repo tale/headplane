@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { capabilitiesFor } from "~/server/headscale/api/capabilities";
+import { makeAuthApi } from "~/server/headscale/api/resources/auth";
 import { makeNodeApi } from "~/server/headscale/api/resources/nodes";
 import { makeUserApi } from "~/server/headscale/api/resources/users";
 import { parseServerVersion } from "~/server/headscale/api/server-version";
@@ -56,5 +57,35 @@ describe("Headscale API path encoding", () => {
         apiKey: "api-key",
       },
     ]);
+  });
+});
+
+describe("Headscale authentication requests", () => {
+  test("approves and rejects a request by its ID", async () => {
+    const { calls, transport } = createTransportRecorder();
+    const auth = makeAuthApi(transport, capabilitiesFor(parseServerVersion("0.29.0")), "api-key");
+
+    await auth.approve("hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX");
+    await auth.reject("hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX");
+
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "v1/auth/approve",
+        apiKey: "api-key",
+        body: { authId: "hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX" },
+      },
+      {
+        method: "POST",
+        path: "v1/auth/reject",
+        apiKey: "api-key",
+        body: { authId: "hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX" },
+      },
+    ]);
+  });
+
+  test("can be decided from Headscale 0.29.0 on", () => {
+    expect(capabilitiesFor(parseServerVersion("0.28.0")).authRequestsCanBeDecided).toBe(false);
+    expect(capabilitiesFor(parseServerVersion("0.29.0")).authRequestsCanBeDecided).toBe(true);
   });
 });
