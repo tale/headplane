@@ -86,7 +86,9 @@ Headscale, an admin decides it in Headplane instead (Headscale 0.29 or newer,
 the `write_machines` permission): on **Machines**, **Add machine** → **Approve
 SSH check** or **Reject SSH check**, with the link or the
 `hskey-authreq-…` ID. A link to the machines page with `?ssh_check=<id>` opens
-the approval with the ID filled in.
+the approval with the ID filled in. **Review a waiting request** in the same
+menu takes any link or ID a device printed and opens the matching dialog,
+for a check or for a machine waiting to register.
 
 An approval lets that client in for the rule's `checkPeriod`. Headscale keeps
 no list of waiting checks, so the ID comes from the client. A machine waiting

@@ -1,14 +1,26 @@
-import { Computer, FileKey2, Plus, ShieldCheck, ShieldX } from "lucide-react";
+import { Computer, FileKey2, Inbox, Plus, ShieldCheck, ShieldX } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import ActionDialog from "~/components/action-dialog";
+import Button from "~/components/button";
 import CodeBlock from "~/components/code-block";
+import {
+  Dialog,
+  DialogActions,
+  DialogClose,
+  DialogDescription,
+  DialogTitle,
+} from "~/components/dialog";
 import Input from "~/components/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "~/components/menu";
 import Select from "~/components/select";
 import type { User } from "~/types";
-import { normalizeSshCheckId, normalizeRegistrationKey } from "~/utils/register-key";
+import {
+  classifyWaitingRequest,
+  normalizeRegistrationKey,
+  normalizeSshCheckId,
+} from "~/utils/register-key";
 import { getUserDisplayName, sortUsersByDisplayName } from "~/utils/user";
 
 export interface NewMachineProps {
@@ -36,6 +48,29 @@ export default function NewMachine(data: NewMachineProps) {
   const canDecide = !data.disabledKeys?.includes("ssh-check");
   const [isApproveOpen, setIsApproveOpen] = useState(Boolean(data.sshCheckId) && canDecide);
   const [isRejectOpen, setIsRejectOpen] = useState(false);
+  // What the dialogs start with: from the review step, or the page's ?ssh_check=.
+  const [registerKey, setRegisterKey] = useState<string>();
+  const [checkId, setCheckId] = useState(data.sshCheckId);
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [reviewText, setReviewText] = useState("");
+  const review = classifyWaitingRequest(reviewText);
+
+  function openRegister(key: string) {
+    setRegisterKey(key);
+    setIsReviewOpen(false);
+    setIsRegisterOpen(true);
+  }
+
+  function openCheck(id: string, reject: boolean) {
+    setCheckId(id);
+    setIsReviewOpen(false);
+    if (reject) {
+      setIsRejectOpen(true);
+    } else {
+      setIsApproveOpen(true);
+    }
+  }
+
   function onDecisionOpenChange(setOpen: (open: boolean) => void) {
     return (open: boolean) => {
       setOpen(open);
@@ -58,7 +93,9 @@ export default function NewMachine(data: NewMachineProps) {
       >
         <CodeBlock>{`tailscale up --login-server=${data.server}`}</CodeBlock>
         <Input
+          defaultValue={registerKey}
           description="The registration URL or the full hskey-authreq-... key."
+          key={registerKey}
           label="Machine key"
           name="register_key"
           placeholder="hskey-authreq-XXXXXXXXXXXXXXXXXXXXXXXX"
@@ -91,8 +128,9 @@ export default function NewMachine(data: NewMachineProps) {
         title="Approve an SSH check"
       >
         <Input
-          defaultValue={data.sshCheckId}
+          defaultValue={checkId}
           description="The hskey-authreq-... ID, or the /auth/ link the SSH client printed."
+          key={checkId}
           label="SSH check"
           name="auth_id"
           placeholder="hskey-authreq-XXXXXXXXXXXXXXXXXXXXXXXX"
@@ -110,8 +148,9 @@ export default function NewMachine(data: NewMachineProps) {
         title="Reject an SSH check"
       >
         <Input
-          defaultValue={data.sshCheckId}
+          defaultValue={checkId}
           description="The hskey-authreq-... ID, or the /auth/ link the SSH client printed."
+          key={checkId}
           label="SSH check"
           name="auth_id"
           placeholder="hskey-authreq-XXXXXXXXXXXXXXXXXXXXXXXX"
@@ -119,12 +158,69 @@ export default function NewMachine(data: NewMachineProps) {
           validate={validateSshCheck}
         />
       </ActionDialog>
+      <Dialog
+        onOpenChange={(open) => {
+          setIsReviewOpen(open);
+          if (!open) {
+            setReviewText("");
+          }
+        }}
+        open={isReviewOpen}
+      >
+        <DialogTitle>Review a waiting request</DialogTitle>
+        <DialogDescription>
+          Paste the link or the hskey-authreq-... ID a device printed: a machine waiting to
+          register, or an SSH session waiting on a check rule.
+        </DialogDescription>
+        <Input
+          label="Link or ID"
+          onChange={setReviewText}
+          placeholder="https://headscale.example.com/register/hskey-authreq-..."
+          value={reviewText}
+        />
+        {reviewText.trim() !== "" && (
+          <p className="text-muted text-sm">
+            {review === null
+              ? "That is no waiting request's link or ID."
+              : review.kind === "register"
+                ? "A machine waiting to register: register it to an owner."
+                : review.kind === "ssh-check"
+                  ? "An SSH session waiting on a check rule: approve or reject it."
+                  : "The ID alone could be either: say which it is."}
+          </p>
+        )}
+        <DialogActions>
+          <DialogClose render={<Button variant="secondary">Cancel</Button>} />
+          {review?.kind === "register" && (
+            <Button onClick={() => openRegister(review.key)}>Register</Button>
+          )}
+          {review?.kind === "either" && (
+            <Button variant="secondary" onClick={() => openRegister(review.id)}>
+              It's a machine
+            </Button>
+          )}
+          {(review?.kind === "ssh-check" || review?.kind === "either") && canDecide && (
+            <>
+              <Button variant="danger" onClick={() => openCheck(review.id, true)}>
+                Reject SSH check
+              </Button>
+              <Button onClick={() => openCheck(review.id, false)}>Approve SSH check</Button>
+            </>
+          )}
+        </DialogActions>
+      </Dialog>
       <Menu disabled={data.isDisabled}>
         <MenuTrigger className="bg-ink text-ink-fg hover:bg-ink/90 h-8 gap-1.5 rounded-md px-3 text-sm font-medium">
           <Plus className="size-3.5" />
           Add machine
         </MenuTrigger>
         <MenuContent>
+          <MenuItem onClick={() => setIsReviewOpen(true)}>
+            <div className="flex items-center gap-x-3">
+              <Inbox className="w-4" />
+              Review a waiting request
+            </div>
+          </MenuItem>
           <MenuItem
             disabled={data.disabledKeys?.includes("register")}
             onClick={() => setIsRegisterOpen(true)}

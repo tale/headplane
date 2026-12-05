@@ -73,3 +73,31 @@ export function normalizeSshCheckId(value: string): string | null {
   const match = candidate.match(authRequestKeySearchPattern);
   return match ? match[0] : null;
 }
+
+/** What a pasted waiting request is, and the value its dialog takes. */
+export type WaitingRequest =
+  | { kind: "register"; key: string }
+  | { kind: "ssh-check"; id: string }
+  | { kind: "either"; id: string };
+
+/**
+ * Tells a machine waiting to register (its `/register/` link, or a legacy
+ * `mkey:` key) from a Tailscale SSH session waiting on a `check` rule (its
+ * `/auth/` link or the client's banner). Both use the same
+ * `hskey-authreq-<id>` IDs, so a bare ID is either and the person decides.
+ * Returns null for anything that is neither.
+ */
+export function classifyWaitingRequest(value: string): WaitingRequest | null {
+  const trimmed = value.trim();
+  if (registerUrlPattern.test(trimmed) || legacyMachineKeyPattern.test(trimmed)) {
+    const key = normalizeRegistrationKey(trimmed);
+    return key ? { kind: "register", key } : null;
+  }
+
+  const id = normalizeSshCheckId(trimmed);
+  if (!id) {
+    return null;
+  }
+
+  return sshCheckUrlPattern.test(trimmed) ? { kind: "ssh-check", id } : { kind: "either", id };
+}

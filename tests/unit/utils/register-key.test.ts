@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { normalizeSshCheckId, normalizeRegistrationKey } from "~/utils/register-key";
+import {
+  classifyWaitingRequest,
+  normalizeRegistrationKey,
+  normalizeSshCheckId,
+} from "~/utils/register-key";
 
 const suffix = "ABCDEFGHIJKLMNOPQRSTUVWX";
 const key = `hskey-authreq-${suffix}`;
@@ -84,5 +88,35 @@ describe("normalizeSshCheckId", () => {
     expect(normalizeSshCheckId(suffix)).toBeNull();
     expect(normalizeSshCheckId("https://headscale.example.com/auth/%E0%A4%A")).toBeNull();
     expect(normalizeSshCheckId("")).toBeNull();
+  });
+});
+
+describe("classifyWaitingRequest", () => {
+  test("a registration link or legacy key is a machine waiting to register", () => {
+    expect(classifyWaitingRequest(`https://headscale.example.com/register/${key}`)).toEqual({
+      kind: "register",
+      key,
+    });
+    expect(classifyWaitingRequest(legacyKey)).toEqual({ kind: "register", key: legacyKey });
+  });
+
+  test("an auth link or the SSH client's banner is an SSH check", () => {
+    expect(classifyWaitingRequest(`https://headscale.example.com/auth/${key}`)).toEqual({
+      kind: "ssh-check",
+      id: key,
+    });
+    expect(
+      classifyWaitingRequest(`# To authenticate, visit: https://headscale.example.com/auth/${key}`),
+    ).toEqual({ kind: "ssh-check", id: key });
+  });
+
+  test("a bare ID could be either", () => {
+    expect(classifyWaitingRequest(` ${key} `)).toEqual({ kind: "either", id: key });
+  });
+
+  test("anything else is nothing", () => {
+    expect(classifyWaitingRequest("")).toBeNull();
+    expect(classifyWaitingRequest("hello")).toBeNull();
+    expect(classifyWaitingRequest("https://headscale.example.com/register/nope")).toBeNull();
   });
 });
