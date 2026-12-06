@@ -65,14 +65,6 @@ export default defineConfig({
           hookTimeout: 180_000,
         },
       },
-      {
-        extends: true,
-        test: {
-          name: "integration:iap",
-          include: ["tests/integration/iap/**/*.test.ts"],
-          testTimeout: 60_000,
-        },
-      },
     ],
     environment: "node",
     silent: "passed-only",

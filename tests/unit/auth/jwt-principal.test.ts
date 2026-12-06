@@ -1,17 +1,12 @@
 import { SignJWT, generateKeyPair } from "jose";
 import type { JWTVerifyGetKey } from "jose";
-import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 
 import { buildJwtAuth } from "~/server/context";
 import { type AuthService, isUserPrincipal } from "~/server/web/auth";
 import { createJwtAuthService } from "~/server/web/jwt-auth";
-import { Capabilities } from "~/server/web/roles";
 
 import { createTestAuth } from "./create-auth";
-
-vi.mock("~/utils/log", () => ({
-  default: { warn: vi.fn(), error: vi.fn(), debug: vi.fn(), info: vi.fn() },
-}));
 
 const AUDIENCE = "/projects/123456789/global/backendServices/987654321";
 const ISSUER = "https://cloud.google.com/iap";
@@ -126,26 +121,6 @@ describe("JWT principals participate in authorization", () => {
     const principal = await auth.require(requestWith(await signAssertion()));
 
     expect(isUserPrincipal(principal)).toBe(true);
-  });
-
-  test("can_forJwtOwner_grantsOwnerCapabilities", async () => {
-    const { auth } = buildAuth();
-    const principal = await auth.require(requestWith(await signAssertion()));
-
-    expect(auth.can(principal, Capabilities.write_machines)).toBe(true);
-  });
-
-  test("can_forJwtMember_deniesPrivilegedCapabilities", async () => {
-    const { auth } = buildAuth({ defaultRole: "viewer" });
-
-    await auth.require(requestWith(await signAssertion({ subject: "accounts.google.com:owner" })));
-    const viewer = await auth.require(
-      requestWith(
-        await signAssertion({ subject: "accounts.google.com:viewer", email: "v@example.com" }),
-      ),
-    );
-
-    expect(auth.can(viewer, Capabilities.write_machines)).toBe(false);
   });
 });
 

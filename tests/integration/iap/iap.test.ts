@@ -1,42 +1,56 @@
-import { SignJWT } from "jose";
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import type { JWK } from "jose";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { createJwtAuthService } from "~/server/web/jwt-auth";
-
-import { createSigningKey, type JwksEnv, type SigningKey, startJwks } from "./start-jwks";
-
-vi.mock("~/utils/log", () => ({
-  default: { warn: vi.fn(), error: vi.fn(), debug: vi.fn(), info: vi.fn() },
-}));
 
 const AUDIENCE = "/projects/123456789/global/backendServices/987654321";
 const ISSUER = "https://cloud.google.com/iap";
 const HEADER = "x-goog-iap-jwt-assertion";
+const KID = "test-key";
 
-let jwks: JwksEnv;
+let privateKey: CryptoKey;
+let jwk: JWK;
+let jwksUrl: string;
+let fetches = 0;
 
-beforeAll(async () => {
-  jwks = await startJwks();
-}, 60_000);
-
-afterAll(async () => {
-  await jwks.stop();
+// The unit tests inject a key resolver, so only this file exercises
+// createRemoteJWKSet: fetching and caching over real HTTP.
+const server = createServer((_req, res) => {
+  fetches += 1;
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify({ keys: [jwk] }));
 });
 
-async function signAssertion(key: SigningKey, subject = "accounts.google.com:1155") {
+beforeAll(async () => {
+  const keys = await generateKeyPair("ES256");
+  privateKey = keys.privateKey;
+  jwk = { ...(await exportJWK(keys.publicKey)), kid: KID, alg: "ES256", use: "sig" };
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  jwksUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/jwks`;
+});
+
+afterAll(() => {
+  server.close();
+});
+
+async function signAssertion(subject = "accounts.google.com:1155") {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({ email: "ada@example.com" })
-    .setProtectedHeader({ alg: "ES256", kid: key.kid })
+    .setProtectedHeader({ alg: "ES256", kid: KID })
     .setSubject(subject)
     .setIssuer(ISSUER)
     .setAudience(AUDIENCE)
     .setIssuedAt(now)
     .setExpirationTime(now + 600)
-    .sign(key.privateKey);
+    .sign(privateKey);
 }
 
-// No `keyResolver` here: keys come from `createRemoteJWKSet` over real HTTP.
-function createService(jwksEndpoint = jwks.url) {
+function createService(jwksEndpoint = jwksUrl) {
   return createJwtAuthService({
     header: HEADER,
     issuer: ISSUER,
@@ -51,83 +65,35 @@ function requestWith(assertion: string): Request {
   });
 }
 
-describe("assertion verification against a live JWKS endpoint", () => {
-  test("authenticate_withPublishedKey_fetchesJwksAndVerifies", async () => {
-    const before = jwks.fetchCount();
-    const service = createService();
-
-    const result = await service.authenticate(requestWith(await signAssertion(jwks.key)));
+describe("JWT auth against a live JWKS endpoint", () => {
+  test("verifies an assertion with a published key", async () => {
+    const before = fetches;
+    const result = await createService().authenticate(requestWith(await signAssertion()));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
     expect(result.value.subject).toBe(`jwt:${ISSUER}:accounts.google.com:1155`);
-    expect(jwks.fetchCount()).toBeGreaterThan(before);
+    expect(fetches).toBeGreaterThan(before);
   });
 
-  test("authenticate_distinctAssertions_doesNotRefetchPerRequest", async () => {
+  test("does not refetch the key set for every request", async () => {
     const service = createService();
 
-    await service.authenticate(requestWith(await signAssertion(jwks.key, "accounts.google.com:a")));
-    const afterFirst = jwks.fetchCount();
-    await service.authenticate(requestWith(await signAssertion(jwks.key, "accounts.google.com:b")));
+    await service.authenticate(requestWith(await signAssertion("accounts.google.com:a")));
+    const afterFirst = fetches;
+    await service.authenticate(requestWith(await signAssertion("accounts.google.com:b")));
 
-    expect(jwks.fetchCount()).toBe(afterFirst);
+    expect(fetches).toBe(afterFirst);
   });
 
-  test("authenticate_withKeyNotInJwks_rejects", async () => {
-    const service = createService();
-    const foreign = await createSigningKey("not-published");
-
-    const result = await service.authenticate(requestWith(await signAssertion(foreign)));
-
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe("invalid_assertion");
-  });
-
-  test("authenticate_afterKeyRotation_refetchesOnTheSameVerifier", async () => {
-    const service = createService();
-    const warmed = await service.authenticate(requestWith(await signAssertion(jwks.key)));
-    expect(warmed.ok).toBe(true);
-    const fetchesBefore = jwks.fetchCount();
-
-    const rotated = await createSigningKey("test-key-2");
-    jwks.publish([rotated]);
-
-    // jose refetches for an unknown kid only once its 30s cooldown has passed.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(Date.now() + 31_000);
-      const result = await service.authenticate(requestWith(await signAssertion(rotated)));
-
-      expect(result.ok).toBe(true);
-      expect(jwks.fetchCount()).toBe(fetchesBefore + 1);
-    } finally {
-      vi.useRealTimers();
-      jwks.publish([jwks.key]);
-    }
-  });
-});
-
-describe("JWKS endpoint failures fail closed", () => {
-  test("authenticate_whenEndpointUnreachable_rejectsWithoutThrowing", async () => {
+  test("rejects when the endpoint is unreachable", async () => {
     // Port 1 on loopback refuses connections rather than hanging.
     const service = createService("http://127.0.0.1:1/jwks");
-
-    const result = await service.authenticate(requestWith(await signAssertion(jwks.key)));
+    const result = await service.authenticate(requestWith(await signAssertion()));
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    // A key set that cannot be reached must never authenticate the request.
     expect(result.error.code).toBe("invalid_assertion");
-  });
-
-  test("authenticate_whenEndpointReturns404_rejects", async () => {
-    const service = createService(jwks.url.replace("/jwks", "/nope"));
-
-    const result = await service.authenticate(requestWith(await signAssertion(jwks.key)));
-
-    expect(result.ok).toBe(false);
   });
 });

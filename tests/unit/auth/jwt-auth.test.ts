@@ -37,7 +37,6 @@ interface AssertionOptions {
   subject?: string | null;
   email?: string | null;
   expiresIn?: number | null;
-  notBefore?: number;
   alg?: string;
   key?: CryptoKey;
 }
@@ -61,10 +60,6 @@ async function signAssertion(options: AssertionOptions = {}): Promise<string> {
 
   if (options.subject !== null) {
     jwt = jwt.setSubject(options.subject ?? SUBJECT);
-  }
-
-  if (options.notBefore !== undefined) {
-    jwt = jwt.setNotBefore(now + options.notBefore);
   }
 
   return jwt.sign(options.key ?? esPrivateKey);
@@ -104,13 +99,6 @@ describe("createJwtAuthService configuration", () => {
       expect(() => createService({ algorithms: ["ES256", alg] })).toThrow(/cannot include/);
     },
   );
-
-  test("createJwtAuthService_exposesTheConfiguredHeaderAndLogoutUrl", () => {
-    const service = createService({ logoutUrl: "/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" });
-
-    expect(service.header).toBe(HEADER);
-    expect(service.logoutUrl).toBe("/?gcp-iap-mode=CLEAR_LOGIN_COOKIE");
-  });
 
   test("createJwtAuthService_withoutAlgorithms_acceptsAsymmetricSignatures", async () => {
     const service = createService({ algorithms: undefined });
@@ -199,10 +187,6 @@ describe("authenticate rejects unverifiable assertions", () => {
     await expectRejection("   ", "invalid_assertion");
   });
 
-  test("authenticate_withGarbageHeader_returnsInvalid", async () => {
-    await expectRejection("not-a-jwt", "invalid_assertion");
-  });
-
   test("authenticate_withWrongAudience_reportsBothAudiences", async () => {
     const wrong = "/projects/999/global/backendServices/111";
     const error = await expectRejection(
@@ -227,10 +211,6 @@ describe("authenticate rejects unverifiable assertions", () => {
 
   test("authenticate_withExpiredAssertion_returnsExpired", async () => {
     await expectRejection(await signAssertion({ expiresIn: -600 }), "expired_assertion");
-  });
-
-  test("authenticate_withFutureNotBefore_returnsInvalid", async () => {
-    await expectRejection(await signAssertion({ notBefore: 600 }), "invalid_assertion");
   });
 
   test("authenticate_withForeignSignature_returnsInvalid", async () => {

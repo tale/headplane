@@ -1,9 +1,3 @@
-// MARK: Verified Header JWT Authentication
-//
-// Authenticates a request from a signed JWT that an identity-aware proxy
-// injects as a header. The signature is verified against the proxy's JWKS, so
-// unlike `proxy_auth` nothing depends on the peer address being trusted.
-
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify } from "jose";
 import type { JWTPayload, JWTVerifyGetKey } from "jose";
 
@@ -13,36 +7,23 @@ import { type Result, err, ok } from "~/server/result";
 // one of them as the signing secret.
 const SYMMETRIC_ALGORITHMS = ["HS256", "HS384", "HS512"];
 const DEFAULT_ALGORITHMS = ["ES256", "ES384", "ES512", "RS256", "RS384", "RS512", "PS256"];
-const DEFAULT_CLOCK_TOLERANCE = 5;
+const CLOCK_TOLERANCE = 5;
 const SUBJECT_PREFIX = "jwt";
 
 export interface JwtAuthConfig {
-  /** Header carrying the assertion, e.g. `x-goog-iap-jwt-assertion`. */
   header: string;
-
-  /** Expected `iss`, matched exactly. */
   issuer: string;
-
-  /** Where the proxy publishes its signing keys. */
   jwksEndpoint: string;
-
-  /** Expected `aud`, matched exactly. */
   audience: string;
-
-  /** Accepted signing algorithms. Defaults to the asymmetric families. */
   algorithms?: string[];
-
-  /** Where to send the browser on logout so the proxy drops its own session. */
   logoutUrl?: string;
 
-  clockTolerance?: number;
-
-  /** Test seam: replaces `createRemoteJWKSet` so unit tests can sign locally. */
+  // Replaces the remote JWKS so tests can sign locally.
   keyResolver?: JWTVerifyGetKey;
 }
 
 export interface JwtAuthIdentity {
-  /** `jwt:<issuer>:<sub>`, with `sub` kept exactly as the proxy sent it. */
+  // jwt:<issuer>:<sub>, with sub kept exactly as the proxy sent it.
   subject: string;
   name: string;
   email?: string;
@@ -88,7 +69,6 @@ export function createJwtAuthService(config: JwtAuthConfig): JwtAuthService {
     throw new Error(`server.jwt_auth.algorithms cannot include ${symmetric.join(", ")}`);
   }
 
-  const clockTolerance = config.clockTolerance ?? DEFAULT_CLOCK_TOLERANCE;
   const keyResolver = config.keyResolver ?? createRemoteJWKSet(new URL(jwksEndpoint));
 
   function toIdentity(payload: JWTPayload): Result<JwtAuthIdentity, JwtAuthError> {
@@ -155,7 +135,7 @@ export function createJwtAuthService(config: JwtAuthConfig): JwtAuthService {
         issuer,
         audience,
         algorithms,
-        clockTolerance,
+        clockTolerance: CLOCK_TOLERANCE,
         requiredClaims: ["exp"],
       });
 

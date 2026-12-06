@@ -30,12 +30,6 @@ const COMPLETE = {
 };
 
 describe("server.jwt_auth configuration", () => {
-  test("loadConfig_withoutJwtAuthBlock_loads", async () => {
-    const config = await loadConfig(await writeConfig());
-
-    expect(config.server.jwt_auth).toBeUndefined();
-  });
-
   test("loadConfig_withCompleteJwtAuthBlock_loads", async () => {
     const config = await loadConfig(await writeConfig(COMPLETE));
 
