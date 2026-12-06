@@ -300,3 +300,81 @@
   scrollbar-color: var(--cm-gutter-border) transparent;
   scrollbar-width: auto;
 }
+
+/* Scoped React Flow theme bridge and keyboard/motion rules for the ACL reachability map. */
+.hp-flow {
+  --xy-background-color: var(--hp-canvas);
+  --xy-background-pattern-dots-color: var(--hp-line-strong);
+  --xy-edge-stroke-default: var(--hp-flow-idle);
+  --xy-edge-stroke-selected: var(--hp-accent);
+  --xy-attribution-background-color: transparent;
+  --xy-controls-button-background-color: var(--hp-raised);
+  --xy-controls-button-background-color-hover: var(--hp-hover);
+  --xy-controls-button-color: var(--hp-muted);
+  --xy-controls-button-color-hover: var(--hp-fg);
+  --xy-controls-button-border-color: var(--hp-line);
+  --xy-controls-box-shadow: var(--hp-shadow-overlay);
+}
+
+.hp-flow .react-flow__controls {
+  border: 1px solid var(--hp-line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.hp-flow .react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--hp-accent);
+  outline-offset: -2px;
+}
+
+.hp-flow .react-flow__attribution {
+  color: var(--hp-faint);
+  font-size: 10px;
+}
+
+.hp-flow .react-flow__node:focus-visible {
+  outline: 2px solid var(--hp-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-lg);
+}
+
+.hp-flow .react-flow__node:focus-within .hp-inspect-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hp-flow .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: var(--hp-accent) !important;
+  stroke-width: 3.5px !important;
+  opacity: 1 !important;
+}
+
+@keyframes hp-flow-stream {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.hp-flow .hp-edge-stream {
+  animation: hp-flow-stream 0.7s linear infinite;
+}
+
+.hp-flow .hp-edge-stream-reverse {
+  animation: hp-flow-stream 0.7s linear infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-flow .hp-edge-stream,
+  .hp-flow .hp-edge-stream-reverse,
+  .hp-flow .react-flow__edge.animated path {
+    animation: none !important;
+  }
+
+  .hp-flow .react-flow__edge-path,
+  .hp-flow .react-flow__node * {
+    transition-duration: 0.01ms !important;
+  }
+}

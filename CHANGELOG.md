@@ -35,6 +35,7 @@
 - The **Rules** tab on the Access Control page can now edit grants and auto approvers. Grants set ports and protocols separately from the destination, can route traffic through tagged subnet routers or exit nodes with `via`, and keep app capabilities as written. Grants need Headscale 0.29 or newer. Auto approvers cover both subnet routes and exit nodes.
 - The Access Control file editor now formats HuJSON, preserves comments while formatting, and shows syntax errors before an invalid policy can be saved.
 - `oidc.manage_url` sets where the provider link on the **Users** page goes, for providers whose user management lives somewhere other than the issuer.
+- The Access Control page has a **Reachability map** tab that draws which machines the saved policy lets talk to each other, from both `acls` and the network part of `grants`. A **Users** view folds each user's machines into one node, the filter groups machines by owner, and any line opens the rules that permit it, with a link to each rule in the file editor (via [#604](https://github.com/tale/headplane/pull/604)).
 
 ## Fixes
 
