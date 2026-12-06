@@ -100,6 +100,13 @@ describe("createJwtAuthService configuration", () => {
     },
   );
 
+  test("createJwtAuthService_withPlainHttpJwks_throwsUnlessLoopback", () => {
+    expect(() => createService({ jwksEndpoint: "http://idp.example.com/jwks" })).toThrow(
+      /must use https/,
+    );
+    expect(() => createService({ jwksEndpoint: "http://127.0.0.1:8080/jwks" })).not.toThrow();
+  });
+
   test("createJwtAuthService_withoutAlgorithms_acceptsAsymmetricSignatures", async () => {
     const service = createService({ algorithms: undefined });
     const result = await service.authenticate(requestWith(await signAssertion()));

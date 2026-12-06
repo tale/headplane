@@ -8,6 +8,7 @@ import { type Result, err, ok } from "~/server/result";
 const SYMMETRIC_ALGORITHMS = ["HS256", "HS384", "HS512"];
 const DEFAULT_ALGORITHMS = ["ES256", "ES384", "ES512", "RS256", "RS384", "RS512", "PS256"];
 const CLOCK_TOLERANCE = 5;
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const SUBJECT_PREFIX = "jwt";
 
 export interface JwtAuthConfig {
@@ -69,7 +70,13 @@ export function createJwtAuthService(config: JwtAuthConfig): JwtAuthService {
     throw new Error(`server.jwt_auth.algorithms cannot include ${symmetric.join(", ")}`);
   }
 
-  const keyResolver = config.keyResolver ?? createRemoteJWKSet(new URL(jwksEndpoint));
+  // Whoever can tamper with the key set can sign in as anyone.
+  const jwksUrl = new URL(jwksEndpoint);
+  if (jwksUrl.protocol !== "https:" && !LOOPBACK_HOSTS.includes(jwksUrl.hostname)) {
+    throw new Error("server.jwt_auth.jwks_endpoint must use https");
+  }
+
+  const keyResolver = config.keyResolver ?? createRemoteJWKSet(jwksUrl);
 
   function toIdentity(payload: JWTPayload): Result<JwtAuthIdentity, JwtAuthError> {
     const sub = payload.sub;

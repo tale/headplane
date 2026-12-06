@@ -39,6 +39,9 @@ All four values are required. Without `audience` in particular, any assertion
 the issuer ever signed would be accepted, including one minted for somebody
 else's service.
 
+`jwks_endpoint` must use `https`, except on `localhost` or a loopback address.
+Anyone who can change the key set in transit can sign in as anyone.
+
 ### Known proxies
 
 | Proxy             | `header`                   | `issuer`                              | `jwks_endpoint`                                            | Algorithm |
@@ -122,8 +125,15 @@ and stores no session of its own.
 
 Accounts are identified by the assertion's issuer and subject, so someone who
 previously signed in with SSO arrives as a **new** account with `default_role`.
-Headplane does not link the two by email address, since a recycled address
-would inherit another person's access. Reassign roles from the Users page.
+Headplane does not merge the two accounts. Reassign roles from the Users page.
+
+Like an SSO account, a JWT account links itself to the Headscale user whose
+email matches the assertion's `email` claim, and with it gets that user's
+machines and Browser SSH as that user. Only use a proxy that verifies email
+addresses.
+
+Deleting an account does not revoke access: the next request through the proxy
+creates it again with `default_role`. Revoke access at the proxy.
 
 For scripted access behind Google IAP, present an identity token:
 
@@ -137,3 +147,12 @@ curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
 When an assertion is rejected, the sign-in page shows a generic notice and the
 Headplane log carries the reason, including the expected and received audience
 on a mismatch. Expired assertions usually mean clock skew on the Headplane host.
+
+An assertion that fails verification is never ignored, so while the proxy sends
+one Headplane rejects, nobody can sign in through the proxy, not even with an
+API key. Common causes are an unreachable `jwks_endpoint`, a wrong `audience`
+and clock skew. To get in while fixing it, reach Headplane directly instead of
+through the proxy and sign in with an API key.
+
+Through the proxy, a valid assertion always takes precedence over an API key
+session, so signing in with an API key there has no effect.
