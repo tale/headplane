@@ -254,6 +254,17 @@ describe("session round-trip", () => {
 
     await expect(auth.require(request)).rejects.toThrow();
   });
+
+  test("session cookies are HttpOnly", async () => {
+    const userId = await auth.findOrCreateUser("sub-1", { name: "Alice" });
+
+    const oidcCookie = await auth.createOidcSession(userId, { name: "Alice" });
+    const apiKeyCookie = await auth.createApiKeySession("hskey-api-test", "API key", 60_000);
+
+    expect(oidcCookie).toMatch(/;\s*HttpOnly/i);
+    expect(apiKeyCookie).toMatch(/;\s*HttpOnly/i);
+    expect(await auth.destroySession()).toMatch(/;\s*HttpOnly/i);
+  });
 });
 
 describe("proxy authentication", () => {
