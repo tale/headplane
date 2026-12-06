@@ -128,10 +128,6 @@ interface CidrRange {
 const DEFAULT_PROXY_AUTH_CIDRS = ["127.0.0.1/32", "::1/128"];
 const DEFAULT_PROXY_AUTH_USER_HEADER = "Remote-User";
 
-// Proxy and JWT auth sign in on every request, so an unchanged account is
-// only written once this has passed since its last sign-in.
-const LOGIN_REFRESH_MS = 5 * 60 * 1000;
-
 function normalizeIpAddress(address: string): string {
   if (address.startsWith("::ffff:")) {
     const mapped = address.slice("::ffff:".length);
@@ -652,19 +648,6 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
 
     if (existing) {
       const syncedRole = normalizeInitialRole(options?.syncRole);
-      const isRoleSynced = syncedRole !== undefined && existing.role !== "owner";
-      const isProfileUnchanged =
-        (profile?.name === undefined || profile.name === existing.name) &&
-        (profile?.email === undefined || profile.email === existing.email) &&
-        (profile?.picture ?? null) === existing.picture;
-      const isRecentLogin =
-        existing.last_login_at !== null &&
-        Date.now() - existing.last_login_at.getTime() < LOGIN_REFRESH_MS;
-
-      if (!isRoleSynced && isProfileUnchanged && isRecentLogin) {
-        return existing.id;
-      }
-
       await opts.db
         .update(users)
         .set({
