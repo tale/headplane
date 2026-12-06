@@ -33,10 +33,16 @@ function normalizeStringArray(values: string[]): string[] {
 
 const assignableRole = '"admin" | "network_admin" | "it_admin" | "auditor" | "viewer" | "member"';
 
+// Segments of unreserved URL characters, no "." or "..", no trailing slash.
+const basePath = type(/^(\/(?!\.\.?(\/|$))[\w.~-]+)+$/).describe(
+  "a path like /admin, without a trailing slash",
+);
+
 const serverConfig = type({
   host: 'string.ip = "0.0.0.0"',
   port: "number.integer = 3000",
   base_url: "string.url?",
+  base_path: basePath.default("/admin"),
   data_path: 'string = "/var/lib/headplane/"',
   info_secret: "string?",
 
@@ -81,6 +87,7 @@ const partialServerConfig = type({
   host: "string.ip?",
   port: "number.integer?",
   base_url: "string.url?",
+  base_path: basePath.optional(),
   data_path: "string?",
   info_secret: "string?",
 
@@ -158,8 +165,8 @@ const oidcConfig = type({
       log.warn("config", "%s is deprecated and will be removed in 0.7.0", ctx.propString);
 
       const cleanedValue = new URL(value.trim());
-      if (cleanedValue.pathname.endsWith(`${__PREFIX__}/oidc/callback`)) {
-        cleanedValue.pathname = cleanedValue.pathname.replace(`${__PREFIX__}/oidc/callback`, "/");
+      if (cleanedValue.pathname.endsWith("/admin/oidc/callback")) {
+        cleanedValue.pathname = cleanedValue.pathname.replace("/admin/oidc/callback", "/");
 
         log.warn(
           "config",
@@ -186,6 +193,7 @@ const oidcConfig = type({
   end_session_endpoint: "string.url?",
   jwks_endpoint: "string.url?",
   post_logout_redirect_uri: "string.url?",
+  manage_url: "string.url?",
   use_end_session: "boolean = false",
   token_endpoint_auth_method: '"client_secret_basic" | "client_secret_post" | "client_secret_jwt"?',
 
@@ -216,6 +224,7 @@ const partialOidcConfig = type({
   end_session_endpoint: "string.url?",
   jwks_endpoint: "string.url?",
   post_logout_redirect_uri: "string.url?",
+  manage_url: "string.url?",
   use_end_session: "boolean?",
   token_endpoint_auth_method: '"client_secret_basic" | "client_secret_post" | "client_secret_jwt"?',
 

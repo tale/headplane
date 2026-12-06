@@ -15,15 +15,17 @@
     "typecheck": "react-router typegen && tsc",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration:*",
+    "harness": "node tests/harness/launch.ts",
     "docs:dev": "cd docs && react-router dev",
     "docs:build": "cd docs && react-router build && node scripts/finish-build.ts",
     "lint": "oxlint",
     "format": "oxfmt",
-    "release": "node --disable-warning=ExperimentalWarning scripts/release.ts"
+    "release": "node scripts/release.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.7",
     "@codemirror/view": "^6.43.14",
     "@fontsource-variable/inter": "^5.3.0",
     "@iconify/react": "^6.0.2",
@@ -37,6 +39,7 @@
     "isbot": "5.2.2",
     "jose": "6.2.12",
     "js-yaml": "^5.4.3",
+    "jsonc-parser": "^3.3.1",
     "lucide-react": "^1.56.0",
     "mime": "^4.1.1",
     "pino": "^10.4.0",
@@ -71,11 +74,11 @@
     "oxlint": "^1.88.0",
     "oxlint-tsgolint": "^7.0.2004",
     "pino-pretty": "^13.2.0",
+    "playwright": "^1.64.1",
     "remark-directive": "^4.0.0",
     "tailwindcss": "^4.3.3",
     "tailwindcss-animate": "^1.0.7",
     "testcontainers": "^12.2.1",
-    "tsx": "^4.23.15",
     "typescript": "7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.4"
@@ -120,6 +123,7 @@
       "form-data@>=4.0.0 <4.0.6": ">=4.0.6",
       "ip-address@<=10.5.0": ">=10.5.1",
       "ip-address@>=10.2.0 <=10.5.0": ">=10.5.1",
+      "ip-address@<=10.7.3": ">=10.7.4",
       "source-map-js@>=1.0.0 <1.2.2": ">=1.2.2"
     }
   }

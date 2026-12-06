@@ -1,15 +1,13 @@
 import { dump } from "js-yaml";
-import { beforeEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import { loadConfig } from "~/server/config/load";
 
-import { clearFakeFiles, createFakeFile } from "../setup/overlay-fs";
-
-const CONFIG_PATH = "/etc/headplane/config.yaml";
+import { tempFile } from "../../support/temp";
 
 function writeConfig(jwtAuth?: Record<string, unknown>) {
-  createFakeFile(
-    CONFIG_PATH,
+  return tempFile(
+    "config.yaml",
     dump({
       server: {
         host: "0.0.0.0",
@@ -32,20 +30,14 @@ const COMPLETE = {
 };
 
 describe("server.jwt_auth configuration", () => {
-  beforeEach(() => {
-    clearFakeFiles();
-  });
-
   test("loadConfig_withoutJwtAuthBlock_loads", async () => {
-    writeConfig();
-    const config = await loadConfig(CONFIG_PATH);
+    const config = await loadConfig(await writeConfig());
 
     expect(config.server.jwt_auth).toBeUndefined();
   });
 
   test("loadConfig_withCompleteJwtAuthBlock_loads", async () => {
-    writeConfig(COMPLETE);
-    const config = await loadConfig(CONFIG_PATH);
+    const config = await loadConfig(await writeConfig(COMPLETE));
 
     expect(config.server.jwt_auth?.audience).toBe(COMPLETE.audience);
     expect(config.server.jwt_auth?.default_role).toBe("member");
@@ -55,18 +47,14 @@ describe("server.jwt_auth configuration", () => {
     "loadConfig_withJwtAuthMissing_%s_rejects",
     async (field) => {
       const { [field]: _omitted, ...rest } = COMPLETE;
-      writeConfig(rest);
-
-      await expect(loadConfig(CONFIG_PATH)).rejects.toThrow();
+      await expect(loadConfig(await writeConfig(rest))).rejects.toThrow();
     },
   );
 
   test.each(["issuer", "jwks_endpoint"] as const)(
     "loadConfig_withEmpty_%s_rejects",
     async (field) => {
-      writeConfig({ ...COMPLETE, [field]: "" });
-
-      await expect(loadConfig(CONFIG_PATH)).rejects.toThrow();
+      await expect(loadConfig(await writeConfig({ ...COMPLETE, [field]: "" }))).rejects.toThrow();
     },
   );
 });
