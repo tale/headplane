@@ -39,6 +39,7 @@
 ## Fixes
 
 - Headplane's agent and Browser SSH are now built with Go 1.27.3, which stops trusting a small set of intermediate certificates from a compromised certificate authority. The `ip-address` dependency is also updated to fix a denial of service from very long addresses.
+- The Machines, Users and Auth keys pages and the Access Control tabs now fit on a phone screen. Wide tables and the tab row scroll on their own instead of stretching the whole page sideways.
 - Search and replace in the Access Control file editor stays open while editing. Previously the search panel closed after the first replacement, after typing in the editor, or whenever the page refreshed its data in the background (closes [#698](https://github.com/tale/headplane/issues/698)).
 - Saving from the Rules or Tags & Groups tabs no longer drops the comma from text like `,}` or `,]` inside a policy value.
 - Live updates work again right after signing in. Previously the machines list and other pages only refreshed on their own after a full page reload.
