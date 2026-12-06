@@ -56,6 +56,13 @@ export interface Capabilities {
    * 0.29.0.
    */
   readonly policySupportsGrants: boolean;
+
+  /**
+   * `PATCH /api/headscale/v0/users/{id}` changes a user's display
+   * name and profile picture, which the v1 API can only set at
+   * creation. Introduced in 0.30.0.
+   */
+  readonly usersCanBeUpdated: boolean;
 }
 
 export function capabilitiesFor(version: ServerVersion): Capabilities {
@@ -66,5 +73,6 @@ export function capabilitiesFor(version: ServerVersion): Capabilities {
     registerKeyIncludesAuthReqPrefix: gte(version, "0.29.0"),
     keyExpiryCanBeDisabled: gte(version, "0.29.0"),
     policySupportsGrants: gte(version, "0.29.0"),
+    usersCanBeUpdated: gte(version, "0.30.0"),
   };
 }

@@ -183,6 +183,10 @@ function LinkStatus({ hasHeadscaleSso, isLinked, linkedName }: LinkStatusProps) 
         ) : (
           "Your account is linked"
         )}
+        {" · "}
+        <Link className="text-accent" to="/profile">
+          Edit profile
+        </Link>
         {hasHeadscaleSso === false && <Detail>An administrator approves each new device.</Detail>}
       </Status>
     );

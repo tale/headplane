@@ -42,6 +42,7 @@ for (const version of testedVersions()) {
   const hasStableKeyIds = gte(version, "0.28.0");
   const canDisableExpiry = gte(version, "0.29.0");
   const acceptsGrants = gte(version, "0.29.0");
+  const canUpdateUsers = gte(version, "0.30.0");
 
   // Tests use unique names so they can share one tailnet and run at once.
   describe.concurrent(`Headscale ${version} contract`, () => {
@@ -68,6 +69,7 @@ for (const version of testedVersions()) {
         registerKeyIncludesAuthReqPrefix: canDisableExpiry,
         keyExpiryCanBeDisabled: canDisableExpiry,
         policySupportsGrants: acceptsGrants,
+        usersCanBeUpdated: canUpdateUsers,
       });
     });
 
@@ -119,6 +121,21 @@ for (const version of testedVersions()) {
         await api.users.rename(user.id, name);
 
         expect((await api.users.list({ id: user.id }))[0].name).toBe(name);
+      });
+
+      test.runIf(canUpdateUsers)("update changes and clears the profile", async () => {
+        const user = await api.users.create({ name: unique("profile"), displayName: "Old" });
+
+        await api.users.update(user.id, { profilePicUrl: "https://example.com/p.png" });
+        expect((await api.users.list({ id: user.id }))[0]).toMatchObject({
+          displayName: "Old",
+          profilePicUrl: "https://example.com/p.png",
+        });
+
+        await api.users.update(user.id, { displayName: "", profilePicUrl: "" });
+        const [cleared] = await api.users.list({ id: user.id });
+        expect(cleared.displayName || "").toBe("");
+        expect(cleared.profilePicUrl || "").toBe("");
       });
 
       test("missing users are reported", async () => {

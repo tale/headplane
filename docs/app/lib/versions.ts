@@ -10,6 +10,7 @@ export const versions = {
     agent: "0.28",
     ssh: "0.28",
     grants: "0.29",
+    profiles: "0.30",
     example: "0.29.5",
   },
 };
