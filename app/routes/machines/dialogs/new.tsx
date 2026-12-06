@@ -1,4 +1,4 @@
-import { Computer, FileKey2, Plus } from "lucide-react";
+import { Computer, FileKey2, Plus, ShieldCheck, ShieldX } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -8,7 +8,7 @@ import Input from "~/components/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "~/components/menu";
 import Select from "~/components/select";
 import type { User } from "~/types";
-import { normalizeRegistrationKey } from "~/utils/register-key";
+import { normalizeSshCheckId, normalizeRegistrationKey } from "~/utils/register-key";
 import { getUserDisplayName, sortUsersByDisplayName } from "~/utils/user";
 
 export interface NewMachineProps {
@@ -16,10 +16,34 @@ export interface NewMachineProps {
   users: User[];
   isDisabled?: boolean;
   disabledKeys?: string[];
+  /**
+   * A waiting SSH check to review (`?ssh_check=` in the page's URL), which
+   * opens the approval dialog with it filled in.
+   */
+  sshCheckId?: string;
+  /** Called when the approval or rejection dialog closes. */
+  onSshCheckClosed?: () => void;
+}
+
+function validateSshCheck(value: unknown) {
+  return normalizeSshCheckId(String(value ?? ""))
+    ? null
+    : "Paste the hskey-authreq-... ID or the /auth/ link the SSH client printed. A /register/ link is a machine waiting to register: use Register machine key.";
 }
 
 export default function NewMachine(data: NewMachineProps) {
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+  const canDecide = !data.disabledKeys?.includes("ssh-check");
+  const [isApproveOpen, setIsApproveOpen] = useState(Boolean(data.sshCheckId) && canDecide);
+  const [isRejectOpen, setIsRejectOpen] = useState(false);
+  function onDecisionOpenChange(setOpen: (open: boolean) => void) {
+    return (open: boolean) => {
+      setOpen(open);
+      if (!open) {
+        data.onSshCheckClosed?.();
+      }
+    };
+  }
   const navigate = useNavigate();
 
   return (
@@ -58,6 +82,43 @@ export default function NewMachine(data: NewMachineProps) {
           required
         />
       </ActionDialog>
+      <ActionDialog
+        description="An SSH session to a machine whose access rule uses check waits until it is approved. Approving lets that client in for the rule's check period."
+        intent="approve_ssh_check"
+        onOpenChange={onDecisionOpenChange(setIsApproveOpen)}
+        open={isApproveOpen}
+        submitLabel="Approve"
+        title="Approve an SSH check"
+      >
+        <Input
+          defaultValue={data.sshCheckId}
+          description="The hskey-authreq-... ID, or the /auth/ link the SSH client printed."
+          label="SSH check"
+          name="auth_id"
+          placeholder="hskey-authreq-XXXXXXXXXXXXXXXXXXXXXXXX"
+          required
+          validate={validateSshCheck}
+        />
+      </ActionDialog>
+      <ActionDialog
+        description="The waiting SSH session is refused and does not proceed."
+        intent="reject_ssh_check"
+        isDestructive
+        onOpenChange={onDecisionOpenChange(setIsRejectOpen)}
+        open={isRejectOpen}
+        submitLabel="Reject"
+        title="Reject an SSH check"
+      >
+        <Input
+          defaultValue={data.sshCheckId}
+          description="The hskey-authreq-... ID, or the /auth/ link the SSH client printed."
+          label="SSH check"
+          name="auth_id"
+          placeholder="hskey-authreq-XXXXXXXXXXXXXXXXXXXXXXXX"
+          required
+          validate={validateSshCheck}
+        />
+      </ActionDialog>
       <Menu disabled={data.isDisabled}>
         <MenuTrigger className="bg-ink text-ink-fg hover:bg-ink/90 h-8 gap-1.5 rounded-md px-3 text-sm font-medium">
           <Plus className="size-3.5" />
@@ -80,6 +141,18 @@ export default function NewMachine(data: NewMachineProps) {
             <div className="flex items-center gap-x-3">
               <FileKey2 className="w-4" />
               Create auth key
+            </div>
+          </MenuItem>
+          <MenuItem disabled={!canDecide} onClick={() => setIsApproveOpen(true)}>
+            <div className="flex items-center gap-x-3">
+              <ShieldCheck className="w-4" />
+              Approve SSH check
+            </div>
+          </MenuItem>
+          <MenuItem disabled={!canDecide} onClick={() => setIsRejectOpen(true)}>
+            <div className="flex items-center gap-x-3">
+              <ShieldX className="w-4" />
+              Reject SSH check
             </div>
           </MenuItem>
         </MenuContent>
