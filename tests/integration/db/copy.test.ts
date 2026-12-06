@@ -45,7 +45,7 @@ async function createSource() {
     secret: "test-secret-key-for-copy-tests",
     headscaleApiKey: "hs-api-key",
     db,
-    cookie: { name: "_hp_test", secure: false, maxAge: 3600 },
+    cookie: { name: "_hp_test", path: "/admin", secure: false, maxAge: 3600 },
   });
 
   return { path, db, auth };
@@ -78,7 +78,7 @@ describe("SQLite to PostgreSQL copy", () => {
       secret: "test-secret-key-for-copy-tests",
       headscaleApiKey: "hs-api-key",
       db: postgres.db,
-      cookie: { name: "_hp_test", secure: false, maxAge: 3600 },
+      cookie: { name: "_hp_test", path: "/admin", secure: false, maxAge: 3600 },
     });
 
     // Roles and the Headscale link are the things worth preserving — losing

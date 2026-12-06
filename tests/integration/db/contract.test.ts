@@ -37,7 +37,7 @@ function authFor(db: HeadplaneDb) {
     secret: "test-secret-key-for-contract-tests",
     headscaleApiKey: "hs-api-key",
     db,
-    cookie: { name: "_hp_test", secure: false, maxAge: 3600 },
+    cookie: { name: "_hp_test", path: "/admin", secure: false, maxAge: 3600 },
   });
 }
 
