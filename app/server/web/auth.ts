@@ -257,6 +257,7 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
     const cookie = createCookie(opts.cookie.name, {
       ...opts.cookie,
       path: __PREFIX__,
+      httpOnly: true,
       maxAge,
     });
 
@@ -575,6 +576,7 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
     const cookie = createCookie(opts.cookie.name, {
       ...opts.cookie,
       path: __PREFIX__,
+      httpOnly: true,
     });
 
     return cookie.serialize("", { expires: new Date(0) });
