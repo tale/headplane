@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import type { AuthService, Principal } from "~/server/web/auth";
 import { Capabilities } from "~/server/web/roles";
@@ -60,6 +60,30 @@ describe("findOrCreateUser", () => {
     const user = users.find((u) => u.sub === "sub-1");
     expect(user?.name).toBe("New");
     expect(user?.email).toBe("new@test.com");
+  });
+
+  test("records a repeat sign-in only once the refresh interval has passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const start = new Date("2026-01-01T00:00:00Z");
+    const lastLogin = async () =>
+      (await auth.listUsers()).find((u) => u.sub === "sub-1")?.last_login_at;
+
+    vi.setSystemTime(start);
+    await auth.findOrCreateUser("sub-1", { name: "Alice", email: "alice@test.com" });
+    await auth.findOrCreateUser("sub-1", { name: "Alice", email: "alice@test.com" });
+
+    vi.setSystemTime(start.getTime() + 60_000);
+    await auth.findOrCreateUser("sub-1", { name: "Alice", email: "alice@test.com" });
+    expect(await lastLogin()).toEqual(start);
+
+    const later = new Date(start.getTime() + 6 * 60_000);
+    vi.setSystemTime(later);
+    await auth.findOrCreateUser("sub-1", { name: "Alice", email: "alice@test.com" });
+    expect(await lastLogin()).toEqual(later);
   });
 
   test("clears picture when the provider stops sending one", async () => {
