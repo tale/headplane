@@ -90,10 +90,10 @@ export function Editor(props: EditorProps) {
         </div>
         <CodeMirror
           editable={!props.isDisabled}
-          extensions={[shopify.jsonc(), policyLinter, lintGutter()]}
+          extensions={editorExtensions}
           minHeight="24rem"
           maxHeight="var(--height-editor)"
-          onChange={(value) => props.onChange(value)}
+          onChange={props.onChange}
           onCreateEditor={(view) => {
             viewRef.current = view;
             applyOnce(view);
@@ -135,6 +135,9 @@ function reveal(view: EditorView, at?: { start: number; end: number }): void {
   });
   view.focus();
 }
+// Keep extensions and onChange stable: when either changes identity,
+// react-codemirror reconfigures the editor and drops the search panel.
+const editorExtensions = [shopify.jsonc(), policyLinter, lintGutter()];
 
 interface DifferProps {
   left: string;
