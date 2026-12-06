@@ -258,6 +258,7 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
   async function encodeCookie(payload: CookiePayload, maxAge: number): Promise<string> {
     const cookie = createCookie(opts.cookie.name, {
       ...opts.cookie,
+      httpOnly: true,
       maxAge,
     });
 
@@ -584,7 +585,7 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
       }
     }
 
-    const cookie = createCookie(opts.cookie.name, opts.cookie);
+    const cookie = createCookie(opts.cookie.name, { ...opts.cookie, httpOnly: true });
 
     return cookie.serialize("", { expires: new Date(0) });
   }
