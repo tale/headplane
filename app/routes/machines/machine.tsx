@@ -159,9 +159,9 @@ export default function Page({
           </span>
         }
         title={
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2">
             <StatusCircle isExpired={node.expired} isOnline={node.online && !node.expired} />
-            {node.givenName}
+            <span className="break-anywhere">{node.givenName}</span>
           </span>
         }
       />

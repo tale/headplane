@@ -55,6 +55,10 @@ export function Layout({ children }: { readonly children: React.ReactNode }) {
         <head>
           <meta charSet="utf-8" />
           <meta content="width=device-width, initial-scale=1" name="viewport" />
+          {/* Tint the mobile browser chrome / iOS safe-area to match the page
+              canvas instead of the default grey. */}
+          <meta content="#fbfaf9" media="(prefers-color-scheme: light)" name="theme-color" />
+          <meta content="#141313" media="(prefers-color-scheme: dark)" name="theme-color" />
           <Meta />
           <Links />
           <link href={faviconIco} rel="icon" sizes="32x32" />
