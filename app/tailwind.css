@@ -300,3 +300,52 @@
   scrollbar-color: var(--cm-gutter-border) transparent;
   scrollbar-width: auto;
 }
+
+/* ==========================================================================
+ * Mobile / touch usability
+ * ========================================================================== */
+
+/* Long identifiers (node keys, fingerprints, IPs) can exceed a phone's width.
+ * Allow them to wrap instead of forcing the page wider than the viewport. */
+.break-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* iOS Safari auto-zooms the page when a text control with computed
+ * font-size < 16px receives focus, and never zooms back out. Every Headplane
+ * control uses 13-14px text, so tapping any input/select/combobox zoomed the
+ * whole page. Bump interactive controls to 16px on touch devices (desktop is
+ * unaffected because this block only matches on iOS-style touch callouts). */
+@supports (-webkit-touch-callout: none) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  input,
+  select,
+  textarea,
+  option,
+  button,
+  [role="combobox"],
+  [role="listbox"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menu"],
+  [role="textbox"],
+  [role="spinbutton"],
+  [contenteditable],
+  .cm-editor .cm-content,
+  .cm-editor .cm-line {
+    font-size: 16px !important;
+  }
+
+  /* Popovers must never exceed the viewport (base-ui portals can overflow on
+   * narrow screens). */
+  [role="listbox"],
+  [role="menu"],
+  [role="dialog"] {
+    max-width: 100vw;
+  }
+}
