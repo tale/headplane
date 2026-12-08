@@ -1,12 +1,17 @@
+import { ArrowUp } from "lucide-react";
 import { useMemo } from "react";
 
 import Chip from "~/components/chip";
 import Link from "~/components/link";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "~/components/menu";
 import StatusCircle from "~/components/status-circle";
+import Tooltip from "~/components/tooltip";
 import type { User } from "~/types";
+import { copyToClipboard } from "~/utils/copy";
 import * as hinfo from "~/utils/host-info";
 import type { PopulatedNode } from "~/utils/node-info";
 import { formatTimeDelta } from "~/utils/time";
+import toast from "~/utils/toast";
 import { getUserDisplayName } from "~/utils/user";
 
 import { mapTagsToComponents, uiTagsForNode } from "./machine-row";
@@ -16,6 +21,7 @@ interface Props {
   node: PopulatedNode;
   users: User[];
   isAgent?: boolean;
+  latestVersion?: string;
   magic?: string;
   isDisabled?: boolean;
   existingTags?: string[];
@@ -33,6 +39,7 @@ export default function MachineCard({
   node,
   users,
   isAgent,
+  latestVersion,
   magic,
   isDisabled,
   existingTags,
@@ -42,6 +49,25 @@ export default function MachineCard({
 }: Props) {
   const uiTags = useMemo(() => uiTagsForNode(node, isAgent), [node, isAgent]);
   const isConnected = node.online && !node.expired;
+
+  const addresses = useMemo(() => {
+    const list = node.ipAddresses.map((ip) => ({
+      label: ip.includes(":") ? "IPv6" : "IPv4",
+      value: ip,
+    }));
+
+    list.sort((a, b) => a.label.localeCompare(b.label));
+    if (magic) {
+      list.push({ label: "MagicDNS", value: `${node.givenName}.${magic}` });
+    }
+
+    return list;
+  }, [magic, node.givenName, node.ipAddresses]);
+
+  const hasUpdate =
+    latestVersion !== undefined &&
+    node.hostInfo !== undefined &&
+    hinfo.isUpdateAvailable(node.hostInfo, latestVersion);
 
   return (
     <div className="border-line bg-surface hover:bg-hover rounded-lg border p-4">
@@ -58,6 +84,7 @@ export default function MachineCard({
           existingTags={existingTags}
           policyTags={policyTags}
           isDisabled={isDisabled}
+          isFullButton
           magic={magic}
           node={node}
           users={users}
@@ -77,14 +104,30 @@ export default function MachineCard({
 
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
         <dt className="text-muted">Address</dt>
-        <dd className="break-anywhere font-mono">
-          {node.ipAddresses[0]}
-          {magic ? (
-            <span className="text-muted">
-              {" "}
-              · {node.givenName}.{magic}
-            </span>
-          ) : null}
+        <dd className="min-w-0">
+          <Menu>
+            <MenuTrigger className="hover:bg-hover -mx-1 rounded-sm px-1 font-mono">
+              <span className="break-anywhere">{addresses[0]?.value}</span>
+            </MenuTrigger>
+            <MenuContent>
+              {addresses.map(({ label, value }) => (
+                <MenuItem
+                  key={value}
+                  onClick={async () => {
+                    const isCopied = await copyToClipboard(value);
+                    toast(isCopied ? `Copied ${value}` : "Copy failed. Copy the address manually.");
+                  }}
+                >
+                  <div className="flex w-full items-center justify-between gap-x-6">
+                    <div>
+                      <p className="text-muted text-xs">{label}</p>
+                      <p className="font-mono text-sm">{value}</p>
+                    </div>
+                  </div>
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
         </dd>
 
         {isAgent !== undefined ? (
@@ -93,7 +136,22 @@ export default function MachineCard({
             <dd className="min-w-0">
               {node.hostInfo !== undefined ? (
                 <>
-                  <span className="break-anywhere">{hinfo.getTSVersion(node.hostInfo)}</span>
+                  <span className="flex items-center gap-x-1">
+                    <span className="break-anywhere font-mono">
+                      {hinfo.getTSVersion(node.hostInfo)}
+                    </span>
+                    {hasUpdate ? (
+                      <Tooltip content={`Tailscale ${latestVersion} is available.`}>
+                        <span className="bg-warn-subtle text-warn inline-flex size-4 items-center justify-center rounded-full">
+                          <ArrowUp
+                            aria-label="Update available"
+                            className="size-3"
+                            strokeWidth={2.75}
+                          />
+                        </span>
+                      </Tooltip>
+                    ) : undefined}
+                  </span>
                   <span className="text-muted block truncate text-xs">
                     {hinfo.getOSInfo(node.hostInfo)}
                   </span>

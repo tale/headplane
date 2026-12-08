@@ -322,6 +322,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
                 loaderData.writable ? false : node.user?.id !== loaderData.headscaleUserId
               }
               key={node.id}
+              latestVersion={loaderData.latestVersion}
               magic={loaderData.magic}
               node={node}
               policyTags={loaderData.policyTags}

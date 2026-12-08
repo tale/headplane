@@ -132,8 +132,12 @@ export default function MachineMenu({
         ) : (
           <Button
             className={cn(
-              "opacity-0 pointer-events-none group-hover:opacity-100",
-              "group-hover:pointer-events-auto",
+              isFullButton
+                ? undefined
+                : cn(
+                    "opacity-0 pointer-events-none group-hover:opacity-100",
+                    "group-hover:pointer-events-auto",
+                  ),
             )}
             size="sm"
 
