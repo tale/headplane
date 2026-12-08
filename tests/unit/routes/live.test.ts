@@ -13,7 +13,7 @@ describe("live events stream", () => {
     expect(statusOf(await app.call(live, "/events/live"))).toBe(401);
   });
 
-  test("a request with an expired session cookie gets 401", async () => {
+  test("a request without the session cookie gets 401", async () => {
     await using app = await createTestApp({ headscale: UNREACHABLE });
 
     // The browser drops the session cookie once its max age passes, but a
@@ -21,6 +21,21 @@ describe("live events stream", () => {
     const result = await app.call(live, "/events/live", {
       headers: { cookie: "theme=dark" },
     });
+    expect(statusOf(result)).toBe(401);
+  });
+
+  test("a request with an expired session gets 401", async () => {
+    await using app = await createTestApp({ headscale: UNREACHABLE });
+    await app.signIn("owner");
+
+    const userId = await app.ctx.auth.findOrCreateUser("test-expired", { name: "Expired" });
+    const setCookie = await app.ctx.auth.createOidcSession(
+      userId,
+      { name: "Expired" },
+      { maxAge: -1 },
+    );
+
+    const result = await app.call(live, "/events/live", { as: setCookie.split(";")[0] });
     expect(statusOf(result)).toBe(401);
   });
 
