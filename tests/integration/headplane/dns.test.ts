@@ -395,8 +395,14 @@ describe("DNS settings Headplane can't change", () => {
     expect(await readFile(configPath, "utf8")).toBe(before);
   });
 
-  test("a read-only DNS records file is left alone even when the Headscale config is writable", async () => {
-    const recordsPath = await tempFile("extra-records.json", "[]");
+  test.for<Record<string, string>>([
+    { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
+    { intent: "remove_record", type: "A", name: "existing.tailnet.test" },
+  ])("a read-only DNS records file can't be changed ($intent)", async (form) => {
+    const before = JSON.stringify([
+      { name: "existing.tailnet.test", type: "A", value: "100.64.0.8" },
+    ]);
+    const recordsPath = await tempFile("extra-records.json", before);
     await chmod(recordsPath, 0o444);
     const { app, cookie } = await appFor({
       base_domain: "tailnet.test",
@@ -404,13 +410,13 @@ describe("DNS settings Headplane can't change", () => {
     });
     await using _ = app;
 
-    const result = await app.call(dnsAction, "/dns", {
-      as: cookie,
-      form: { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
-    });
+    const result = await app.call(dnsAction, "/dns", { as: cookie, form });
 
     expect(statusOf(result)).toBe(403);
-    expect(await readFile(recordsPath, "utf8")).toBe("[]");
+    expect(errorsOf(result)).toEqual({
+      form: "The DNS records file at dns.extra_records_path is not writable by Headplane.",
+    });
+    expect(await readFile(recordsPath, "utf8")).toBe(before);
   });
 
   test.for<Record<string, string>>([

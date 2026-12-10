@@ -27,6 +27,15 @@ function nameserverPath(split?: string) {
   return split ? `dns.nameservers.split."${split}"` : "dns.nameservers.global";
 }
 
+function recordsWriteError(hasRecordsFile: boolean) {
+  return new ActionError(
+    hasRecordsFile
+      ? "The DNS records file at dns.extra_records_path is not writable by Headplane."
+      : "DNS records can only be changed through dns.extra_records_path.",
+    403,
+  );
+}
+
 export const dnsAction = createAction({
   capability: Capabilities.write_network,
   async setup({ request, context }) {
@@ -207,10 +216,7 @@ export const dnsAction = createAction({
       },
       async handler(input, { config, dns }) {
         if (!config.recordsWritable()) {
-          throw new ActionError(
-            "DNS records can only be changed through dns.extra_records_path.",
-            403,
-          );
+          throw recordsWriteError(config.hasRecordsFile());
         }
 
         const value = parseValues(recordValue[input.type], input.value);
@@ -230,10 +236,7 @@ export const dnsAction = createAction({
       fields: { type: v.string(), name: v.string() },
       async handler(input, { config, dns }) {
         if (!config.recordsWritable()) {
-          throw new ActionError(
-            "DNS records can only be changed through dns.extra_records_path.",
-            403,
-          );
+          throw recordsWriteError(config.hasRecordsFile());
         }
 
         if (!dns.extraRecords.some((r) => r.name === input.name && r.type === input.type)) {
