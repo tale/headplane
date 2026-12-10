@@ -366,6 +366,59 @@ describe("DNS settings Headplane can't change", () => {
     expect(await readFile(configPath, "utf8")).toBe(before);
   });
 
+  test("records in a writable file can be added and removed with a read-only Headscale config", async () => {
+    const existing = { name: "existing.tailnet.test", type: "A", value: "100.64.0.8" };
+    const added = { name: "new.tailnet.test", type: "A", value: "100.64.0.9" };
+    const recordsPath = await tempFile("extra-records.json", JSON.stringify([existing]));
+    const { app, cookie, configPath } = await appFor(
+      { base_domain: "tailnet.test", extra_records_path: recordsPath },
+      0o444,
+    );
+    await using _ = app;
+    const before = await readFile(configPath, "utf8");
+    const add = { intent: "add_record", ...added };
+    const { cookie: auditor } = await app.signIn("auditor");
+    const denied = await app.call(dnsAction, "/dns", { as: auditor, form: add });
+    expect(statusOf(denied)).toBe(403);
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([existing]);
+
+    const result = await app.call(dnsAction, "/dns", { as: cookie, form: add });
+    expect(statusOf(result), JSON.stringify(result)).toBe(200);
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([existing, added]);
+
+    const removed = await app.call(dnsAction, "/dns", {
+      as: cookie,
+      form: { intent: "remove_record", name: added.name, type: added.type },
+    });
+    expect(statusOf(removed)).toBe(200);
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([existing]);
+    expect(await readFile(configPath, "utf8")).toBe(before);
+  });
+
+  test.for<Record<string, string>>([
+    { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
+    { intent: "remove_record", type: "A", name: "existing.tailnet.test" },
+  ])("a read-only DNS records file can't be changed ($intent)", async (form) => {
+    const before = JSON.stringify([
+      { name: "existing.tailnet.test", type: "A", value: "100.64.0.8" },
+    ]);
+    const recordsPath = await tempFile("extra-records.json", before);
+    await chmod(recordsPath, 0o444);
+    const { app, cookie } = await appFor({
+      base_domain: "tailnet.test",
+      extra_records_path: recordsPath,
+    });
+    await using _ = app;
+
+    const result = await app.call(dnsAction, "/dns", { as: cookie, form });
+
+    expect(statusOf(result)).toBe(403);
+    expect(errorsOf(result)).toEqual({
+      form: "The DNS records file at dns.extra_records_path is not writable by Headplane.",
+    });
+    expect(await readFile(recordsPath, "utf8")).toBe(before);
+  });
+
   test.for<Record<string, string>>([
     { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
     { intent: "remove_record", type: "A", name: "inline.tailnet.test" },

@@ -65,9 +65,9 @@ export default function Page() {
       <div className="max-w-5xl">
         {isDisabled && (
           <Callout className="mb-6">
-            {data.writable
+            {!data.access
               ? "Your permissions don't allow changes to DNS settings."
-              : "The Headscale configuration is read-only, so DNS settings can't be changed here."}
+              : "The Headscale configuration is read-only, so general DNS settings can't be changed here."}
           </Callout>
         )}
         {!isDisabled && !data.isAutoApplied && (
@@ -89,7 +89,7 @@ export default function Page() {
         <ManageNS global={data.nameservers} isDisabled={isDisabled} split={data.splitDns} />
         <ManageRecords
           hasRecordsFile={data.hasRecordsFile}
-          isDisabled={isDisabled}
+          isDisabled={!data.access}
           isReadOnly={!data.recordsWritable}
           records={data.extraRecords}
         />
