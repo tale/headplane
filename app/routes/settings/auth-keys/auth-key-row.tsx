@@ -1,4 +1,3 @@
-import Chip from "~/components/chip";
 import { TableCell } from "~/components/table";
 import type { PreAuthKey, User } from "~/types";
 import { formatTimeDelta, formatTimeUntil } from "~/utils/time";
@@ -11,6 +10,10 @@ interface Props {
   user: User | null;
 }
 
+function YesNo({ value }: { value: boolean }) {
+  return value ? "Yes" : <span className="text-muted">No</span>;
+}
+
 export default function AuthKeyRow({ authKey, user }: Props) {
   const createdAt = new Date(authKey.createdAt);
   const expiration = new Date(authKey.expiration);
@@ -21,18 +24,35 @@ export default function AuthKeyRow({ authKey, user }: Props) {
     <tr>
       <TableCell>
         <div className="font-mono text-xs break-all">{authKey.key}</div>
-        <div className="text-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          {authKey.aclTags.map((tag) => (
-            <span className="font-mono" key={tag}>
-              {tag}
-            </span>
-          ))}
-          <Chip text={authKey.reusable ? "Reusable" : isSpent ? "Used" : "Single use"} />
-          {authKey.ephemeral && <Chip text="Ephemeral" />}
-        </div>
       </TableCell>
       <TableCell>
         {user ? getUserDisplayName(user) : <span className="text-muted">Tags only</span>}
+      </TableCell>
+      <TableCell>
+        {authKey.aclTags.length > 0 ? (
+          <div className="flex flex-col gap-0.5 font-mono text-xs">
+            {authKey.aclTags.map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-muted">None</span>
+        )}
+      </TableCell>
+      <TableCell>
+        <YesNo value={authKey.reusable} />
+      </TableCell>
+      <TableCell>
+        <YesNo value={authKey.ephemeral} />
+      </TableCell>
+      <TableCell>
+        {authKey.reusable ? (
+          <span className="text-muted" title="Headscale doesn't track uses of reusable keys">
+            —
+          </span>
+        ) : (
+          <YesNo value={authKey.used} />
+        )}
       </TableCell>
       <TableCell
         className={isPastExpiry ? "text-muted whitespace-nowrap" : "whitespace-nowrap"}
