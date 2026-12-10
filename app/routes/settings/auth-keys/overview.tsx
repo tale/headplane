@@ -20,6 +20,7 @@ import { Capabilities } from "~/server/web/roles";
 import type { PreAuthKey } from "~/types";
 import type { User } from "~/types/User";
 import log from "~/utils/log";
+import { isNoExpiry } from "~/utils/node-info";
 import { toastClientAction } from "~/utils/toast";
 import { getUserDisplayName } from "~/utils/user";
 
@@ -145,6 +146,21 @@ function matchesYesNo(filter: YesNo | null, value: boolean) {
   return filter === null || (filter === "yes") === value;
 }
 
+// Headscale only marks single-use keys as used, so reusable keys never match
+// either answer of the Used filter.
+function matchesUsed(filter: YesNo | null, key: PreAuthKey) {
+  return filter === null || (!key.reusable && matchesYesNo(filter, key.used));
+}
+
+// Keys without an expiry sort as never expiring, after every real date.
+function expiresAt(key: PreAuthKey) {
+  return isNoExpiry(key.expiration) ? Infinity : Date.parse(key.expiration);
+}
+
+function compareNumbers(a: number, b: number) {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
 export default function Page({
   loaderData: {
     keys,
@@ -192,7 +208,7 @@ export default function Page({
     const now = new Date();
     const direction = sortDirection === "asc" ? 1 : -1;
     const names = new Map(users.map((user) => [user.id, getUserDisplayName(user)]));
-    const userName = (key: PreAuthKey) => names.get(key.user?.id ?? "") ?? "";
+    const userName = (key: PreAuthKey) => (key.user ? (names.get(key.user.id) ?? "") : "Tags only");
 
     return keys
       .filter(({ user }) => {
@@ -214,7 +230,7 @@ export default function Page({
           (status === null || (status === "expired") === isPastExpiry) &&
           matchesYesNo(reusable, key.reusable) &&
           matchesYesNo(ephemeral, key.ephemeral) &&
-          matchesYesNo(used, key.used) &&
+          matchesUsed(used, key) &&
           (tag === null || key.aclTags.includes(tag))
         );
       })
@@ -223,7 +239,7 @@ export default function Page({
           case "user":
             return userName(a).localeCompare(userName(b)) * direction;
           case "expires":
-            return (Date.parse(a.expiration) - Date.parse(b.expiration)) * direction;
+            return compareNumbers(expiresAt(a), expiresAt(b)) * direction;
           case "created":
             return (Date.parse(a.createdAt) - Date.parse(b.createdAt)) * direction;
         }

@@ -46,7 +46,13 @@ export default function AuthKeyRow({ authKey, user }: Props) {
         <YesNo value={authKey.ephemeral} />
       </TableCell>
       <TableCell>
-        <YesNo value={authKey.used} />
+        {authKey.reusable ? (
+          <span className="text-muted" title="Headscale doesn't track uses of reusable keys">
+            —
+          </span>
+        ) : (
+          <YesNo value={authKey.used} />
+        )}
       </TableCell>
       <TableCell
         className={isPastExpiry ? "text-muted whitespace-nowrap" : "whitespace-nowrap"}
