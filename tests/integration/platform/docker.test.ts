@@ -2,7 +2,7 @@ import { getContainerRuntimeClient } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import DockerIntegration from "~/server/config/integration/docker";
-import { createHeadscale } from "~/server/headscale/api";
+import { createHeadscale, type Headscale } from "~/server/headscale/api";
 
 import { HARNESS_LABEL, type StartedHeadscale, startHeadscale } from "../../harness/headscale";
 import { LATEST_HEADSCALE } from "../../harness/versions";
@@ -72,4 +72,42 @@ describe("Docker integration", () => {
     expect(await client.health()).toBe(true);
     await client.dispose();
   }, 60_000);
+
+  test("a config change still works after the container is replaced", async () => {
+    const id = `${LABEL_VALUE}-replaced`;
+    const docker = integration({ label: `${HARNESS_LABEL}=${id}` });
+    const startedAtOf = async (fixture: StartedHeadscale) => {
+      const runtime = await getContainerRuntimeClient();
+      const info = await runtime.container.inspect(
+        runtime.container.getById(fixture.container.getId()),
+      );
+      return info.State.StartedAt;
+    };
+
+    let original: StartedHeadscale | undefined;
+    let replacement: StartedHeadscale | undefined;
+    let client: Headscale | undefined;
+    try {
+      original = await startHeadscale({ version: LATEST_HEADSCALE, id });
+      expect(await docker.isAvailable()).toBe(true);
+
+      client = await createHeadscale({ url: original.url });
+      expect(await docker.onConfigChange(client)).toBe(true);
+
+      await original.stop();
+      original = undefined;
+
+      replacement = await startHeadscale({ version: LATEST_HEADSCALE, id });
+      await client.dispose();
+      client = await createHeadscale({ url: replacement.url });
+
+      const before = await startedAtOf(replacement);
+      expect(await docker.onConfigChange(client)).toBe(true);
+      expect(await startedAtOf(replacement)).not.toBe(before);
+    } finally {
+      await client?.dispose();
+      await replacement?.stop();
+      await original?.stop();
+    }
+  }, 120_000);
 });

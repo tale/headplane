@@ -86,7 +86,6 @@ const configSchema = {
 export default class DockerIntegration extends Integration<typeof configSchema.full.infer> {
   private maxAttempts = 10;
   private client: Client | undefined;
-  private containerId: string | undefined;
   private apiVersion: string | undefined;
 
   get name() {
@@ -204,6 +203,12 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
       return false;
     }
 
+    return (await this.resolveContainer(this.client, this.apiVersion)) !== undefined;
+  }
+
+  private async resolveContainer(client: Client, apiVersion: string) {
+    const { container_name, container_label } = this.context;
+
     const qp = new URLSearchParams({
       filters: JSON.stringify(
         container_name != null && container_name.length > 0
@@ -213,15 +218,15 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
     });
 
     log.debug("config", "Requesting Docker containers with filters: %s", qp.toString());
-    const res = await this.client.request({
+    const res = await client.request({
       method: "GET",
-      path: `/v${this.apiVersion}/containers/json?${qp.toString()}`,
+      path: `/v${apiVersion}/containers/json?${qp.toString()}`,
     });
 
     if (res.statusCode !== 200) {
       log.error("config", "Could not request available Docker containers");
       log.debug("config", "Error Details: %o", await res.body.json());
-      return false;
+      return undefined;
     }
 
     const data = (await res.body.json()) as DockerContainer[];
@@ -232,7 +237,7 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
         log.error("config", `Found multiple containers with label ${container_label}`);
       }
 
-      return false;
+      return undefined;
     }
 
     if (data.length === 0) {
@@ -242,17 +247,23 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
         log.error("config", `No container found with the label ${container_label}`);
       }
 
-      return false;
+      return undefined;
     }
 
-    this.containerId = data[0].Id;
-    log.info("config", "Using container: %s (ID: %s)", data[0].Names[0], this.containerId);
-
-    return this.client !== undefined && this.containerId !== undefined;
+    const container = data[0];
+    log.info("config", "Using container: %s (ID: %s)", container.Names[0], container.Id);
+    return container.Id;
   }
 
   async onConfigChange(headscale: Headscale) {
-    if (!this.client || !this.apiVersion) {
+    const { client, apiVersion } = this;
+    if (!client || !apiVersion) {
+      return false;
+    }
+
+    // Quadlet can replace the container, keeping the selector but changing its ID.
+    let containerId = await this.resolveContainer(client, apiVersion);
+    if (containerId === undefined) {
       return false;
     }
 
@@ -260,28 +271,29 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
 
     let attempts = 0;
     while (attempts <= this.maxAttempts) {
-      log.debug("config", "Restarting container: %s (attempt %d)", this.containerId, attempts);
+      log.debug("config", "Restarting container: %s (attempt %d)", containerId, attempts);
 
-      const response = await this.client.request({
+      const response = await client.request({
         method: "POST",
-        path: `/v${this.apiVersion}/containers/${this.containerId}/restart`,
+        path: `/v${apiVersion}/containers/${containerId}/restart`,
       });
 
       if (response.statusCode !== 204) {
         if (attempts < this.maxAttempts) {
+          await response.body.dump();
           attempts++;
           await setTimeout(1000);
+          if (response.statusCode === 404) {
+            containerId = await this.resolveContainer(client, apiVersion);
+            if (containerId === undefined) {
+              return false;
+            }
+          }
           continue;
         }
 
         const body = await response.body.text();
-        log.error(
-          "config",
-          "Failed to restart %s: %d %s",
-          this.containerId,
-          response.statusCode,
-          body,
-        );
+        log.error("config", "Failed to restart %s: %d %s", containerId, response.statusCode, body);
         return false;
       }
 
@@ -306,7 +318,7 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
           continue;
         }
 
-        log.error("config", "Missed restart deadline for %s", this.containerId);
+        log.error("config", "Missed restart deadline for %s", containerId);
         return false;
       }
     }
