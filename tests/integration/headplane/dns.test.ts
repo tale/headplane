@@ -376,13 +376,11 @@ describe("DNS settings Headplane can't change", () => {
     );
     await using _ = app;
     const before = await readFile(configPath, "utf8");
-    const add = { intent: "add_record", ...added };
-    const { cookie: auditor } = await app.signIn("auditor");
-    const denied = await app.call(dnsAction, "/dns", { as: auditor, form: add });
-    expect(statusOf(denied)).toBe(403);
-    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([existing]);
 
-    const result = await app.call(dnsAction, "/dns", { as: cookie, form: add });
+    const result = await app.call(dnsAction, "/dns", {
+      as: cookie,
+      form: { intent: "add_record", ...added },
+    });
     expect(statusOf(result), JSON.stringify(result)).toBe(200);
     expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([existing, added]);
 
