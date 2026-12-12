@@ -1,3 +1,5 @@
+import { data } from "react-router";
+
 import { headscaleLiveStoreContext, requestApiContext } from "~/server/context";
 import { nodesResource, usersResource } from "~/server/headscale/live-store";
 import log from "~/utils/log";
@@ -8,7 +10,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const getRequestApi = context.get(requestApiContext);
   const headscaleLiveStore = context.get(headscaleLiveStoreContext);
 
-  const { api } = await getRequestApi(request);
+  let api;
+  try {
+    ({ api } = await getRequestApi(request));
+  } catch {
+    // A missing or expired session isn't a server error
+    throw data("Unauthorized", { status: 401 });
+  }
 
   // Ensure resources are loaded before streaming
   await Promise.all([
