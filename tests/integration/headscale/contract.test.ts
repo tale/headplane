@@ -68,6 +68,7 @@ for (const version of testedVersions()) {
         registerKeyIncludesAuthReqPrefix: canDisableExpiry,
         keyExpiryCanBeDisabled: canDisableExpiry,
         policySupportsGrants: acceptsGrants,
+        signInCanRequireVerifiedEmail: hasStableKeyIds,
       });
     });
 
