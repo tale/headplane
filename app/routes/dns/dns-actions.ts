@@ -27,6 +27,15 @@ function nameserverPath(split?: string) {
   return split ? `dns.nameservers.split."${split}"` : "dns.nameservers.global";
 }
 
+function recordsWriteError(hasRecordsFile: boolean) {
+  return new ActionError(
+    hasRecordsFile
+      ? "The DNS records file at dns.extra_records_path is not writable by Headplane."
+      : "DNS records can only be changed through dns.extra_records_path.",
+    403,
+  );
+}
+
 export const dnsAction = createAction({
   capability: Capabilities.write_network,
   async setup({ request, context }) {
@@ -34,15 +43,16 @@ export const dnsAction = createAction({
     const headscale = context.get(headscaleContext);
     const config = context.get(headscaleConfigContext);
     const integration = context.get(integrationContext);
-    if (!config.writable()) {
-      throw new ActionError("The Headscale configuration is read-only.", 403);
-    }
 
     return {
       principal,
       config,
       dns: config.getDNSConfig(),
-      restart: async () => {
+      patchConfig: async (patches: Parameters<typeof config.patch>[0]) => {
+        if (!config.writable()) {
+          throw new ActionError("The Headscale configuration is read-only.", 403);
+        }
+        await config.patch(patches);
         if (integration && !(await integration.onConfigChange(headscale))) {
           throw new ActionError(
             "Saved, but Headscale didn't come back after restarting. Check its logs.",
@@ -55,38 +65,35 @@ export const dnsAction = createAction({
   intents: {
     rename_tailnet: {
       fields: { name: text("Enter a tailnet name.") },
-      async handler(input, { config, restart }) {
-        await config.patch([{ path: "dns.base_domain", value: input.name }]);
-        await restart();
+      async handler(input, { patchConfig }) {
+        await patchConfig([{ path: "dns.base_domain", value: input.name }]);
         return ok("Tailnet renamed");
       },
     },
     toggle_magic: {
       fields: { enabled: toggle },
-      async handler(input, { config, restart }) {
+      async handler(input, { patchConfig }) {
         const isEnabled = input.enabled === "true";
-        await config.patch([{ path: "dns.magic_dns", value: isEnabled }]);
-        await restart();
+        await patchConfig([{ path: "dns.magic_dns", value: isEnabled }]);
         return ok(isEnabled ? "Magic DNS enabled" : "Magic DNS disabled");
       },
     },
     override_dns: {
       fields: { enabled: toggle },
-      async handler(input, { config, dns, restart }) {
+      async handler(input, { dns, patchConfig }) {
         const isEnabled = input.enabled === "true";
         // Headscale won't start overriding local DNS without a global nameserver.
         if (isEnabled && dns.nameservers.length === 0) {
           throw new ActionError("Add a global nameserver before overriding local DNS.");
         }
 
-        await config.patch([{ path: "dns.override_local_dns", value: isEnabled }]);
-        await restart();
+        await patchConfig([{ path: "dns.override_local_dns", value: isEnabled }]);
         return ok("DNS override updated");
       },
     },
     add_ns: {
       fields: { nameserver, split_domain: splitDomain },
-      async handler(input, { config, dns, restart }) {
+      async handler(input, { dns, patchConfig }) {
         const servers = input.split_domain
           ? (dns.splitDns[input.split_domain] ?? [])
           : dns.nameservers;
@@ -94,16 +101,15 @@ export const dnsAction = createAction({
           return invalid({ nameserver: "This nameserver is already in the list." });
         }
 
-        await config.patch([
+        await patchConfig([
           { path: nameserverPath(input.split_domain), value: [...servers, input.nameserver] },
         ]);
-        await restart();
         return ok("Nameserver added");
       },
     },
     remove_ns: {
       fields: { nameserver: v.string(), split_domain: splitDomain },
-      async handler(input, { config, dns, restart }) {
+      async handler(input, { dns, patchConfig }) {
         const current = input.split_domain
           ? (dns.splitDns[input.split_domain] ?? [])
           : dns.nameservers;
@@ -120,13 +126,12 @@ export const dnsAction = createAction({
         }
 
         // An empty split list is dropped so Headscale doesn't keep the domain.
-        await config.patch([
+        await patchConfig([
           {
             path: nameserverPath(input.split_domain),
             value: input.split_domain && servers.length === 0 ? null : servers,
           },
         ]);
-        await restart();
         return ok("Nameserver removed");
       },
     },
@@ -136,7 +141,7 @@ export const dnsAction = createAction({
         split_domain: splitDomain,
         direction: v.picklist(["up", "down"]),
       },
-      async handler(input, { config, dns, restart }) {
+      async handler(input, { dns, patchConfig }) {
         const servers = input.split_domain
           ? (dns.splitDns[input.split_domain] ?? [])
           : dns.nameservers;
@@ -152,45 +157,42 @@ export const dnsAction = createAction({
           );
         }
 
-        await config.patch([{ path: nameserverPath(input.split_domain), value: moved }]);
-        await restart();
+        await patchConfig([{ path: nameserverPath(input.split_domain), value: moved }]);
         return ok();
       },
     },
     add_domain: {
       fields: { domain: text("Enter a search domain.") },
-      async handler(input, { config, dns, restart }) {
+      async handler(input, { dns, patchConfig }) {
         if (dns.searchDomains.includes(input.domain)) {
           return invalid({ domain: "This search domain is already in the list." });
         }
 
-        await config.patch([
+        await patchConfig([
           { path: "dns.search_domains", value: [...dns.searchDomains, input.domain] },
         ]);
-        await restart();
         return ok("Search domain added");
       },
     },
     remove_domain: {
       fields: { domain: v.string() },
-      async handler(input, { config, dns, restart }) {
+      async handler(input, { dns, patchConfig }) {
         if (!dns.searchDomains.includes(input.domain)) {
           throw new ActionError("This search domain isn't in the list anymore.");
         }
 
-        await config.patch([
+        await patchConfig([
           {
             path: "dns.search_domains",
             value: dns.searchDomains.filter((domain) => domain !== input.domain),
           },
         ]);
-        await restart();
         return ok("Search domain removed");
       },
     },
     move_domain: {
       fields: { domain: v.string(), direction: v.picklist(["up", "down"]) },
-      async handler(input, { config, dns, restart }) {
+      async handler(input, { dns, patchConfig }) {
         if (!dns.searchDomains.includes(input.domain)) {
           throw new ActionError("This search domain isn't in the list anymore.");
         }
@@ -202,8 +204,7 @@ export const dnsAction = createAction({
           );
         }
 
-        await config.patch([{ path: "dns.search_domains", value: moved }]);
-        await restart();
+        await patchConfig([{ path: "dns.search_domains", value: moved }]);
         return ok();
       },
     },
@@ -215,10 +216,7 @@ export const dnsAction = createAction({
       },
       async handler(input, { config, dns }) {
         if (!config.recordsWritable()) {
-          throw new ActionError(
-            "DNS records can only be changed through dns.extra_records_path.",
-            403,
-          );
+          throw recordsWriteError(config.hasRecordsFile());
         }
 
         const value = parseValues(recordValue[input.type], input.value);
@@ -238,10 +236,7 @@ export const dnsAction = createAction({
       fields: { type: v.string(), name: v.string() },
       async handler(input, { config, dns }) {
         if (!config.recordsWritable()) {
-          throw new ActionError(
-            "DNS records can only be changed through dns.extra_records_path.",
-            403,
-          );
+          throw recordsWriteError(config.hasRecordsFile());
         }
 
         if (!dns.extraRecords.some((r) => r.name === input.name && r.type === input.type)) {

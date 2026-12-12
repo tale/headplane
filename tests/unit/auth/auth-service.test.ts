@@ -52,6 +52,12 @@ describe("findOrCreateUser", () => {
     expect(id1).toBe(id2);
   });
 
+  test("records the first login", async () => {
+    const id = await auth.findOrCreateUser("sub-1");
+    const user = (await auth.listUsers()).find((u) => u.id === id);
+    expect(user?.last_login_at).toBeInstanceOf(Date);
+  });
+
   test("updates name and email on re-login", async () => {
     await auth.findOrCreateUser("sub-1", { name: "Old", email: "old@test.com" });
     await auth.findOrCreateUser("sub-1", { name: "New", email: "new@test.com" });
@@ -247,6 +253,17 @@ describe("session round-trip", () => {
     });
 
     await expect(auth.require(request)).rejects.toThrow();
+  });
+
+  test("session cookies are HttpOnly", async () => {
+    const userId = await auth.findOrCreateUser("sub-1", { name: "Alice" });
+
+    const oidcCookie = await auth.createOidcSession(userId, { name: "Alice" });
+    const apiKeyCookie = await auth.createApiKeySession("hskey-api-test", "API key", 60_000);
+
+    expect(oidcCookie).toMatch(/;\s*HttpOnly/i);
+    expect(apiKeyCookie).toMatch(/;\s*HttpOnly/i);
+    expect(await auth.destroySession()).toMatch(/;\s*HttpOnly/i);
   });
 });
 

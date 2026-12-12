@@ -31,6 +31,8 @@ function normalizeStringArray(values: string[]): string[] {
   return normalized;
 }
 
+const assignableRole = '"admin" | "network_admin" | "it_admin" | "auditor" | "viewer" | "member"';
+
 // Segments of unreserved URL characters, no "." or "..", no trailing slash.
 const basePath = type(/^(\/(?!\.\.?(\/|$))[\w.~-]+)+$/).describe(
   "a path like /admin, without a trailing slash",
@@ -65,6 +67,20 @@ const serverConfig = type({
     name_header: "string?",
     picture_header: "string?",
   },
+
+  // Authentication from a signed JWT injected by an identity-aware proxy.
+  // All four identifying fields are required: each one missing is a way to
+  // accept assertions that were never meant for this instance.
+  "jwt_auth?": {
+    enabled: "boolean",
+    header: "string",
+    issuer: "string.url",
+    jwks_endpoint: "string.url",
+    audience: "string",
+    algorithms: "string[]?",
+    logout_url: "string?",
+    default_role: `${assignableRole} = "member"`,
+  },
 });
 
 const partialServerConfig = type({
@@ -93,6 +109,17 @@ const partialServerConfig = type({
     name_header: "string?",
     picture_header: "string?",
   },
+
+  "jwt_auth?": {
+    enabled: "boolean?",
+    header: "string?",
+    issuer: "string.url?",
+    jwks_endpoint: "string.url?",
+    audience: "string?",
+    algorithms: "string[]?",
+    logout_url: "string?",
+    default_role: `${assignableRole}?`,
+  },
 });
 
 const headscaleConfig = type({
@@ -120,8 +147,6 @@ const partialHeadscaleConfig = type({
   dns_records_path: "string?",
   tls_cert_path: "string?",
 });
-
-const assignableRole = '"admin" | "network_admin" | "it_admin" | "auditor" | "viewer" | "member"';
 
 const oidcConfig = type({
   enabled: "boolean = true",
