@@ -1,5 +1,5 @@
-// pnpm harness up [scenario] [--version 0.29.5] [--headplane] | pnpm harness list
-// pnpm harness screenshots [--version 0.29.5]
+// pnpm harness up [scenario] [--version 0.29.8] [--headplane] | pnpm harness list
+// pnpm harness screenshots [--version 0.29.8]
 
 import type { ChildProcess } from "node:child_process";
 import { readdir } from "node:fs/promises";

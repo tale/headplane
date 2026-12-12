@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { access, constants, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import { inArray, notInArray, sql } from "drizzle-orm";
@@ -70,7 +70,7 @@ declare global {
 
 export async function createAgentManager(
   agentConfig: NonNullable<NonNullable<HeadplaneConfig["integration"]>["agent"]> | undefined,
-  headscaleUrl: string,
+  headscale: Pick<HeadplaneConfig["headscale"], "url" | "tls_cert_path">,
   apiClient: HeadscaleClient,
   supportsTagOnlyKeys: boolean,
   db: NodeSQLiteDatabase,
@@ -161,11 +161,17 @@ export async function createAgentManager(
     const env: Record<string, string> = {
       HOME: process.env.HOME ?? "",
       HEADPLANE_AGENT_WORK_DIR: workDir,
-      HEADPLANE_AGENT_TS_SERVER: headscaleUrl,
+      HEADPLANE_AGENT_TS_SERVER: headscale.url,
       HEADPLANE_AGENT_HOSTNAME: hostName,
       HEADPLANE_AGENT_DEBUG: log.debugEnabled ? "true" : "false",
       HEADPLANE_AGENT_TS_NETNS: tailscaleNetNS ? "true" : "false",
     };
+
+    // The agent trusts the same extra CAs as Headplane, on top of the system's
+    const caFiles = [process.env.NODE_EXTRA_CA_CERTS, headscale.tls_cert_path].filter(Boolean);
+    if (caFiles.length > 0) {
+      env.HEADPLANE_AGENT_CA_FILES = caFiles.join(delimiter);
+    }
 
     if (authKey) {
       env.HEADPLANE_AGENT_TS_AUTHKEY = authKey;
@@ -458,7 +464,12 @@ export async function createAgentManager(
       if (output.error) {
         consecutiveErrors++;
         state.error = output.error;
-        log.error("agent", "Sync error from agent (%d/5): %s", consecutiveErrors, output.error);
+        log.error(
+          "agent",
+          "Sync error from agent (%d in a row): %s",
+          consecutiveErrors,
+          output.error,
+        );
 
         if (consecutiveErrors >= 5) {
           log.warn("agent", "Too many consecutive errors, killing agent process for retry");
@@ -538,14 +549,7 @@ export async function createAgentManager(
       const message =
         headscaleErrorMessage(error) ?? (error instanceof Error ? error.message : String(error));
       state.error = message;
-      log.error("agent", "Sync failed (%d/5): %s", consecutiveErrors, message);
-
-      if (consecutiveErrors >= 5) {
-        log.warn(
-          "agent",
-          "Too many consecutive failures; agent state is being preserved to avoid creating a new host",
-        );
-      }
+      log.error("agent", "Sync failed (%d in a row): %s", consecutiveErrors, message);
     } finally {
       isSyncing = false;
       if (pendingResync) {

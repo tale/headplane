@@ -50,6 +50,9 @@ jobs:
       - name: Run unit tests
         run: pnpm run test:unit
 
+      - name: Run Go tests
+        run: go test ./internal/...
+
   # Starts alongside the build, since the tests build what they need. Files
   # that call testedVersions() run once per Headscale version, the rest once.
   integration:
@@ -62,7 +65,7 @@ jobs:
         include:
           - { name: "Headscale 0.27.1", versions: "0.27.1", files: "-l" }
           - { name: "Headscale 0.28.0", versions: "0.28.0", files: "-l" }
-          - { name: "Headscale 0.29.5", versions: "0.29.5", files: "-l" }
+          - { name: "Headscale 0.29.8", versions: "0.29.8", files: "-l" }
           - { name: "version independent", versions: "", files: "-L" }
     steps:
       - name: Check out the repo
