@@ -10,10 +10,10 @@ import restrictionsDark from "../assets/restrictions-dark.png";
 
 # Integrations
 
-Headscale keeps its DNS settings and OIDC sign-in restrictions in its own
-config file, not behind its API. For Headplane to show or change them, it
-needs access to that file. To apply a change, Headscale has to restart, and an
-integration is what lets Headplane do that itself.
+Headscale keeps general DNS settings and OIDC sign-in restrictions in its own
+config file, not behind its API. Headplane needs access to that file to show or
+change those settings. Changes to the file require a Headscale restart, and an
+integration lets Headplane restart it.
 
 ## What each setup can do
 
@@ -23,7 +23,7 @@ every setup. The rest depends on how much access Headplane has:
 | Setup                                | DNS settings and sign-in restrictions                       |
 | ------------------------------------ | ----------------------------------------------------------- |
 | No access to Headscale's config      | Not shown                                                   |
-| Config file mounted read-only        | DNS settings shown read-only, sign-in restrictions hidden   |
+| Config file mounted read-only        | General DNS settings read-only; sign-in restrictions hidden |
 | Writable config file, no integration | Saved to the file, applied the next time Headscale restarts |
 | Writable config file and integration | Applied right away, Headplane restarts Headscale            |
 
@@ -63,9 +63,10 @@ Headscale reloads only its ACL policy on `SIGHUP`. Every other setting in
 
 ## DNS records
 
-DNS records are the exception: Headplane only edits them through the JSON file
-Headscale reads from `dns.extra_records_path`. Headscale watches that file, so
-record changes apply right away, without an integration or a restart.
+DNS records are the exception: Headplane can edit them with a read-only
+`config.yaml` when the JSON file at `dns.extra_records_path` is writable.
+Headscale watches that file, so record changes apply right away, without an
+integration or a restart.
 
 ```yaml
 # Headscale's config.yaml
@@ -79,10 +80,10 @@ The file holds a JSON array of records:
 [{ "name": "grafana.example.com", "type": "A", "value": "100.64.0.3" }]
 ```
 
-The path comes from Headscale's config, and the file has to be writable for
-Headplane. When it sits at a different path in Headplane's container, set
-`headscale.dns_records_path` to that path. Setting `dns_records_path` without
-an `extra_records_path` in Headscale's config stops Headplane from starting.
+The path comes from Headscale's config. When the file sits at a different path
+in Headplane's container, set `headscale.dns_records_path` to that path.
+Setting `dns_records_path` without an `extra_records_path` in Headscale's config
+stops Headplane from starting.
 
 Records listed inline under Headscale's `dns.extra_records` are shown
 read-only. Move them into the JSON file to manage them from Headplane.

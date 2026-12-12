@@ -66,8 +66,9 @@ _Example:_ `"config.sops.secrets.headscale_api_key.path"`
 
 _Description:_ Path to the Headscale configuration file.
 This is optional, but HIGHLY recommended for the best experience.
-If this is read only, Headplane will show your configuration settings
-in the Web UI, but they cannot be changed.
+If this file is read-only, Headplane can display settings but cannot
+change them. DNS records are still editable if Headscale's
+`dns.extra_records_path` points to a file writable by Headplane.
 
 _Type:_ null or absolute path
 
