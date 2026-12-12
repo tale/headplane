@@ -115,4 +115,34 @@ describe("DockerIntegration", () => {
     const healthy = await mockHeadscale.health();
     expect(healthy).toBe(true);
   }, 60_000);
+
+  test("onConfigChange restarts the container that replaced the original", async () => {
+    const labels = { [TEST_LABEL_KEY]: `${TEST_LABEL_VALUE}-replaced` };
+    const integration = new DockerIntegration({
+      enabled: true,
+      container_label: `${TEST_LABEL_KEY}=${TEST_LABEL_VALUE}-replaced`,
+      socket: dockerSocket,
+    });
+    const docker = connect(dockerSocket);
+    const startedAt = async (id: string) => {
+      const res = await docker.request({ method: "GET", path: `/containers/${id}/json` });
+      return ((await res.body.json()) as { State: { StartedAt: string } }).State.StartedAt;
+    };
+
+    let current = await startHeadscale("0.25.1", { labels });
+    try {
+      expect(await integration.isAvailable()).toBe(true);
+
+      await current.container.stop({ remove: true, removeVolumes: true });
+      current = await startHeadscale("0.25.1", { labels });
+      const id = current.container.getId();
+      const before = await startedAt(id);
+
+      await integration.onConfigChange({ health: async () => true } as any);
+      expect(await startedAt(id)).not.toBe(before);
+    } finally {
+      await current.container.stop({ remove: true, removeVolumes: true });
+      await docker.close();
+    }
+  }, 120_000);
 });

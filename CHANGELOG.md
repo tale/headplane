@@ -6,6 +6,7 @@
 - The session cookie is now `HttpOnly`, so scripts running on the page can't read it. For API key sign-ins the cookie carries the API key itself (closes [#694](https://github.com/tale/headplane/issues/694)).
 - Accounts created through single sign-on now record their first sign-in. Previously their last sign-in time stayed empty until they signed in again.
 - A tab left open after its session expires no longer causes a server error each time it retries live updates. The stream now answers 401, and the next page load goes to the sign-in page.
+- Changes to Headscale's settings keep working after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
 
 ---
 
