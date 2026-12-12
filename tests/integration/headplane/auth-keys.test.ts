@@ -103,6 +103,13 @@ describe("self-service auth keys", () => {
     expect(await tagOnlyKeys()).toEqual([]);
   });
 
+  test("a viewer can't tag a key for their own user", async () => {
+    const cookie = await signInAsAlice();
+
+    expect(statusOf(await create(cookie, { user_id: alice.id, tags: tag }))).toBe(403);
+    expect(await keysFor(alice)).toEqual([]);
+  });
+
   test("a viewer can expire their own key", async () => {
     const cookie = await signInAsAlice();
     await create(cookie, { user_id: alice.id });

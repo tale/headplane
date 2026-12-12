@@ -68,6 +68,11 @@ export const authKeysAction = createAction({
           throw new ActionError("You can only manage your own auth keys.", 403);
         }
 
+        // A tag would grant the machine that tag's access in the policy.
+        if (tags.length > 0 && !canGenerateAny) {
+          throw new ActionError("You don't have permission to add tags to auth keys.", 403);
+        }
+
         if (user) {
           await requireOwnUser(user);
         }

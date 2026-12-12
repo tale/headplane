@@ -56,15 +56,18 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
     oidcService &&
     config.oidc?.disable_api_key_login &&
     oidcStatus?.state === "ready" &&
-    urlState !== "logout"
+    urlState !== "logout" &&
+    !urlState?.startsWith("error_")
   ) {
     return redirect("/oidc/start");
   }
 
   const isOidcConnectorEnabled = oidcStatus?.state === "ready";
+  const isApiKeyLoginEnabled = !(isOidcConnectorEnabled && config.oidc?.disable_api_key_login);
   const oidcErrorCodes = oidcStatus?.state === "error" ? [oidcStatus.error.code] : [];
 
   return {
+    isApiKeyLoginEnabled,
     isCookieSecureEnabled: config.server.cookie_secure,
     isOidcConnectorEnabled,
     oidcErrorCodes,
@@ -84,6 +87,7 @@ function logLoginOidcError(context: string, error: OidcError): void {
 
 export default function Page({ loaderData, actionData }: Route.ComponentProps) {
   const {
+    isApiKeyLoginEnabled,
     isCookieSecureEnabled,
     isOidcConnectorEnabled,
     oidcErrorCodes,
@@ -164,40 +168,44 @@ export default function Page({ loaderData, actionData }: Route.ComponentProps) {
           >
             Continue with SSO
           </Button>
-          <div className="text-muted my-6 flex items-center gap-3 text-xs">
-            <span className="bg-line h-px flex-1" />
-            or
-            <span className="bg-line h-px flex-1" />
-          </div>
+          {isApiKeyLoginEnabled && (
+            <div className="text-muted my-6 flex items-center gap-3 text-xs">
+              <span className="bg-line h-px flex-1" />
+              or
+              <span className="bg-line h-px flex-1" />
+            </div>
+          )}
         </>
       )}
-      <Form className="flex flex-col gap-3" method="POST">
-        <Input
-          autoComplete="current-password"
-          errorMessage={actionData?.success === false ? actionData.message : undefined}
-          invalid={actionData?.success === false}
-          label="API key"
-          labelTooltip={
-            <>
-              Create one by running{" "}
-              <Code className="whitespace-nowrap">headscale apikeys create</Code> on your Headscale
-              server.
-            </>
-          }
-          name="api_key"
-          placeholder="hskey-api-…"
-          required
-          type="password"
-        />
-        <Button
-          className="w-full"
-          pending={navigation.state === "submitting"}
-          type="submit"
-          variant={isOidcConnectorEnabled ? "secondary" : "primary"}
-        >
-          Sign in with API key
-        </Button>
-      </Form>
+      {isApiKeyLoginEnabled && (
+        <Form className="flex flex-col gap-3" method="POST">
+          <Input
+            autoComplete="current-password"
+            errorMessage={actionData?.success === false ? actionData.message : undefined}
+            invalid={actionData?.success === false}
+            label="API key"
+            labelTooltip={
+              <>
+                Create one by running{" "}
+                <Code className="whitespace-nowrap">headscale apikeys create</Code> on your
+                Headscale server.
+              </>
+            }
+            name="api_key"
+            placeholder="hskey-api-…"
+            required
+            type="password"
+          />
+          <Button
+            className="w-full"
+            pending={navigation.state === "submitting"}
+            type="submit"
+            variant={isOidcConnectorEnabled ? "secondary" : "primary"}
+          >
+            Sign in with API key
+          </Button>
+        </Form>
+      )}
     </Shell>
   );
 }

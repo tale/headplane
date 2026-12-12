@@ -44,6 +44,14 @@ function getErrorMessage(code: string) {
         </p>
       );
 
+    case "error_not_allowed":
+      return (
+        <p>
+          This account isn&apos;t allowed to sign in. Ask an administrator to check the sign-in
+          restrictions.
+        </p>
+      );
+
     default:
       return <p>An unknown error occurred during OIDC authentication. Please try again later.</p>;
   }

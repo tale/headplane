@@ -45,6 +45,7 @@ staticClients:
 staticPasswords:
   - { email: alice@allowed.test, username: alice, userID: "1", hash: "${PASSWORD_HASH}" }
   - { email: mallory@other.test, username: mallory, userID: "2", hash: "${PASSWORD_HASH}" }
+  - { email: eve@other.test, username: eve, userID: "3", hash: "${PASSWORD_HASH}" }
 `;
 
 // For createTailnet's headscaleConfig, followed by startTailnetDex.
@@ -59,7 +60,8 @@ export const HEADSCALE_OIDC = {
 };
 
 // Dex on the tailnet's network with clients for Headscale and Headplane, and
-// alice@allowed.test and mallory@other.test, both with the password "password".
+// alice@allowed.test, mallory@other.test and eve@other.test, all with the
+// password "password".
 export async function startTailnetDex(tailnet: Tailnet) {
   const container = await new tc.GenericContainer(DEX_IMAGE)
     .withNetwork(tailnet.network)

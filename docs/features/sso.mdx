@@ -67,7 +67,32 @@ before sharing the link.
 
 The sign-in page keeps its API key form alongside SSO. With
 `oidc.disable_api_key_login: true`, it sends people straight to the provider
-instead, and only shows the form after signing out or while SSO is unavailable.
+and refuses API keys. While SSO is unavailable, the form comes back and API
+keys work again, so an outage at the provider doesn't lock everyone out.
+
+## Who may sign in
+
+When Headplane can read Headscale's config (see
+[Integrations](/configuration/integrations)), its SSO sign-in follows the same
+`oidc.allowed_domains`, `oidc.allowed_groups` and `oidc.allowed_users` that
+Headscale applies to devices. They're edited from **Settings** > **Sign-in
+restrictions**. Someone they refuse sees an error and gets no Headplane
+account. Each list that's set has to pass, matched the way Headscale matches
+them:
+
+- `allowed_domains`: the part of the email after the last `@`, exactly.
+- `allowed_users`: the whole email, exactly.
+- `allowed_groups`: at least one entry of the `groups` claim. Without the
+  claim, nobody passes, so add `groups` to `oidc.scope` if the provider only
+  sends it when asked.
+
+On Headscale 0.28 and newer, `oidc.email_verified_required` (on by default)
+also refuses an email the provider hasn't marked verified when domains or
+users are set.
+
+The owner always gets through, with a warning in the log, so a restriction
+can't lock them out of changing it. Without access to Headscale's config,
+Headplane can't see these options and doesn't apply them.
 
 ## Providers
 
@@ -225,5 +250,8 @@ The sign-in page shows what went wrong, and Headplane's logs have the details.
   fall back to `email` if emails never change.
 - **Signing in returns to the sign-in page**: the browser is dropping the
   session cookie. See [Signing in does nothing](/troubleshooting#signing-in-does-nothing).
+- **"This account isn't allowed to sign in"**: Headscale's sign-in
+  restrictions refuse them. The log says which one. See
+  [who may sign in](#who-may-sign-in).
 - **Someone signs in but has no machines**: their account isn't linked to a
   Headscale user. See [how accounts match](#how-accounts-match-headscale-users).

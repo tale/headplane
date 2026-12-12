@@ -185,7 +185,7 @@ describe("Headscale config loader", () => {
     );
   });
 
-  test("reads OIDC restrictions as empty arrays when unset", async () => {
+  test("reads unset OIDC restrictions as empty, with verified emails required", async () => {
     const path = join(dir, "config.yaml");
     await writeFile(
       path,
@@ -200,6 +200,7 @@ describe("Headscale config loader", () => {
       allowedDomains: [],
       allowedGroups: [],
       allowedUsers: [],
+      emailVerifiedRequired: true,
     });
   });
 

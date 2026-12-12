@@ -44,7 +44,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     throw data(null, { status: 204 });
   }
 
-  await auth.requireCapability(request, Capabilities.read_machines);
+  const principal = await auth.requireCapability(request, Capabilities.read_machines);
   const magic = headscaleConfig.getMagicDNSBaseDomain();
 
   const { api } = await getRequestApi(request);
@@ -73,6 +73,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const policy = policyResult.status === "fulfilled" ? policyResult.value.policy : undefined;
 
   return {
+    access: auth.nodeAccess(principal, node),
     agent: agentSync
       ? {
           syncedAt: agentSync.syncedAt?.toISOString() ?? null,
@@ -99,6 +100,7 @@ export const clientAction = toastClientAction;
 
 export default function Page({
   loaderData: {
+    access,
     node,
     tags,
     users,
@@ -135,6 +137,7 @@ export default function Page({
       <PageHeader
         actions={
           <MenuOptions
+            access={access}
             existingTags={existingTags}
             policyTags={policyTags}
             isFullButton
@@ -167,7 +170,11 @@ export default function Page({
       />
       <Routes isOpen={showRouting} node={node} setIsOpen={setShowRouting} />
       <Section
-        action={<Button onClick={() => setShowRouting(true)}>Edit routes</Button>}
+        action={
+          access === "full" ? (
+            <Button onClick={() => setShowRouting(true)}>Edit routes</Button>
+          ) : undefined
+        }
         description={
           <>
             Expose subnets or route all traffic through this machine.{" "}
