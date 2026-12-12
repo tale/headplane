@@ -39,6 +39,7 @@ import {
 import { toastClientAction } from "~/utils/toast";
 
 import type { Route } from "./+types/overview";
+import MachineCard from "./components/machine-card";
 import { MachineFilters } from "./components/machine-filters";
 import MachineRow from "./components/machine-row";
 import NewMachine from "./dialogs/new";
@@ -304,85 +305,117 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             : `${loaderData.populatedNodes.length} machines`}
         </span>
       </div>
-      <Table>
-        <thead>
-          <tr>
-            <SortHeader field="name" {...sortProps}>
-              Name
-            </SortHeader>
-            <SortHeader
-              className="w-1/4"
-              field="ip"
-              suffix={
-                loaderData.magic ? (
-                  <span className="ml-1 inline-flex align-middle">
-                    <Tooltip
-                      content={
-                        <span className="font-normal">
-                          Since MagicDNS is enabled, you can access devices based on their name and
-                          also at <Code>[name].{loaderData.magic}</Code>
-                        </span>
-                      }
-                    >
-                      <Info className="size-3.5" />
-                    </Tooltip>
-                  </span>
-                ) : undefined
+      {/* Mobile: stacked cards so phones don't need horizontal scrolling. */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {filteredAndSortedNodes.length === 0 ? (
+          <p className="text-muted py-8 text-center">No machines match the current filters</p>
+        ) : (
+          filteredAndSortedNodes.map((node) => (
+            <MachineCard
+              existingTags={loaderData.existingTags}
+              isAgent={
+                loaderData.agent !== undefined
+                  ? node.nodeKey === loaderData.agent.nodeKey
+                  : undefined
               }
-              {...sortProps}
-            >
-              Addresses
-            </SortHeader>
-            {loaderData.agent !== undefined ? (
-              <SortHeader field="version" {...sortProps}>
-                Version
-              </SortHeader>
-            ) : undefined}
-            <SortHeader field="lastSeen" {...sortProps}>
-              Last seen
-            </SortHeader>
-            <TableHeader className="w-12">
-              <span className="sr-only">Actions</span>
-            </TableHeader>
-          </tr>
-        </thead>
-        <TableBody>
-          {filteredAndSortedNodes.length === 0 ? (
+              isDisabled={
+                loaderData.writable ? false : node.user?.id !== loaderData.headscaleUserId
+              }
+              key={node.id}
+              latestVersion={loaderData.latestVersion}
+              magic={loaderData.magic}
+              node={node}
+              policyTags={loaderData.policyTags}
+              supportsDisablingKeyExpiry={loaderData.supportsDisablingKeyExpiry}
+              supportsNodeOwnerChange={loaderData.supportsNodeOwnerChange}
+              users={loaderData.users}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Desktop: table */}
+      <div className="hidden md:block">
+        <Table>
+          <thead>
             <tr>
-              <TableCell
-                className="text-muted py-8 text-center"
-                colSpan={loaderData.agent !== undefined ? 5 : 4}
+              <SortHeader field="name" {...sortProps}>
+                Name
+              </SortHeader>
+              <SortHeader
+                className="w-1/4"
+                field="ip"
+                suffix={
+                  loaderData.magic ? (
+                    <span className="ml-1 inline-flex align-middle">
+                      <Tooltip
+                        content={
+                          <span className="font-normal">
+                            Since MagicDNS is enabled, you can access devices based on their name
+                            and also at <Code>[name].{loaderData.magic}</Code>
+                          </span>
+                        }
+                      >
+                        <Info className="size-3.5" />
+                      </Tooltip>
+                    </span>
+                  ) : undefined
+                }
+                {...sortProps}
               >
-                No machines match the current filters
-              </TableCell>
+                Addresses
+              </SortHeader>
+              {loaderData.agent !== undefined ? (
+                <SortHeader field="version" {...sortProps}>
+                  Version
+                </SortHeader>
+              ) : undefined}
+              <SortHeader field="lastSeen" {...sortProps}>
+                Last seen
+              </SortHeader>
+              <TableHeader className="w-12">
+                <span className="sr-only">Actions</span>
+              </TableHeader>
             </tr>
-          ) : (
-            filteredAndSortedNodes.map((node) => (
-              <MachineRow
-                existingTags={loaderData.existingTags}
-                policyTags={loaderData.policyTags}
-                isAgent={
-                  loaderData.agent !== undefined
-                    ? node.nodeKey === loaderData.agent.nodeKey
-                    : undefined
-                }
-                isDisabled={
-                  loaderData.writable
-                    ? false // If the user has write permissions, they can edit all machines
-                    : node.user?.id !== loaderData.headscaleUserId
-                }
-                key={node.id}
-                latestVersion={loaderData.latestVersion}
-                magic={loaderData.magic}
-                node={node}
-                users={loaderData.users}
-                supportsNodeOwnerChange={loaderData.supportsNodeOwnerChange}
-                supportsDisablingKeyExpiry={loaderData.supportsDisablingKeyExpiry}
-              />
-            ))
-          )}
-        </TableBody>
-      </Table>
+          </thead>
+          <TableBody>
+            {filteredAndSortedNodes.length === 0 ? (
+              <tr>
+                <TableCell
+                  className="text-muted py-8 text-center"
+                  colSpan={loaderData.agent !== undefined ? 5 : 4}
+                >
+                  No machines match the current filters
+                </TableCell>
+              </tr>
+            ) : (
+              filteredAndSortedNodes.map((node) => (
+                <MachineRow
+                  existingTags={loaderData.existingTags}
+                  policyTags={loaderData.policyTags}
+                  isAgent={
+                    loaderData.agent !== undefined
+                      ? node.nodeKey === loaderData.agent.nodeKey
+                      : undefined
+                  }
+                  isDisabled={
+                    loaderData.writable
+                      ? false // If the user has write permissions, they can edit all machines
+                      : node.user?.id !== loaderData.headscaleUserId
+                  }
+                  key={node.id}
+                  latestVersion={loaderData.latestVersion}
+                  magic={loaderData.magic}
+                  node={node}
+                  users={loaderData.users}
+                  supportsNodeOwnerChange={loaderData.supportsNodeOwnerChange}
+                  supportsDisablingKeyExpiry={loaderData.supportsDisablingKeyExpiry}
+                />
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
     </>
   );
 }

@@ -25,6 +25,7 @@ import { getUserDisplayName } from "~/utils/user";
 import type { Route } from "./+types/overview";
 import HeadplaneUserRow from "./components/headplane-user-row";
 import HeadscaleUserRow from "./components/headscale-user-row";
+import { HeadplaneUserCard, HeadscaleUserCard } from "./components/user-cards";
 import CreateUser from "./dialogs/create-user";
 import { userAction } from "./user-actions";
 
@@ -226,21 +227,11 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         {loaderData.headplaneUsers.length === 0 ? (
           <p className="text-muted text-sm">No users have signed into Headplane yet.</p>
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <TableHeader>User</TableHeader>
-                <TableHeader>Role</TableHeader>
-                <TableHeader>Last login</TableHeader>
-                <TableHeader>Last seen</TableHeader>
-                <TableHeader className="w-12">
-                  <span className="sr-only">Actions</span>
-                </TableHeader>
-              </tr>
-            </thead>
-            <TableBody>
+          <>
+            {/* Mobile: stacked cards (no horizontal scroll). */}
+            <div className="flex flex-col gap-3 md:hidden">
               {loaderData.headplaneUsers.map((user) => (
-                <HeadplaneUserRow
+                <HeadplaneUserCard
                   canEditGroups={loaderData.canEditGroups}
                   isSelf={user.id === loaderData.currentUserId}
                   isOwner={loaderData.isOwner}
@@ -251,8 +242,38 @@ export default function Page({ loaderData }: Route.ComponentProps) {
                   user={user}
                 />
               ))}
-            </TableBody>
-          </Table>
+            </div>
+            {/* Desktop: table. */}
+            <div className="hidden md:block">
+              <Table>
+                <thead>
+                  <tr>
+                    <TableHeader>User</TableHeader>
+                    <TableHeader>Role</TableHeader>
+                    <TableHeader>Last login</TableHeader>
+                    <TableHeader>Last seen</TableHeader>
+                    <TableHeader className="w-12">
+                      <span className="sr-only">Actions</span>
+                    </TableHeader>
+                  </tr>
+                </thead>
+                <TableBody>
+                  {loaderData.headplaneUsers.map((user) => (
+                    <HeadplaneUserRow
+                      canEditGroups={loaderData.canEditGroups}
+                      isSelf={user.id === loaderData.currentUserId}
+                      isOwner={loaderData.isOwner}
+                      key={user.id}
+                      headscaleUsers={loaderData.headscaleUsersForLink}
+                      policyGroups={loaderData.policyGroups}
+                      policyHasComments={loaderData.policyHasComments}
+                      user={user}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
       </section>
 
@@ -262,30 +283,44 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           <p className="text-muted mb-2 text-sm">
             These Headscale users have no Headplane account, so Headplane can't manage their access.
           </p>
-          <Table>
-            <thead>
-              <tr>
-                <TableHeader>User</TableHeader>
-                <TableHeader>Created</TableHeader>
-                <TableHeader>Last seen</TableHeader>
-                <TableHeader className="w-12">
-                  <span className="sr-only">Actions</span>
-                </TableHeader>
-              </tr>
-            </thead>
-            <TableBody>
-              {loaderData.unlinkedHeadscaleUsers.map((user) => (
-                <HeadscaleUserRow
-                  canEditGroups={loaderData.canEditGroups}
-                  key={user.id}
-                  policyGroups={loaderData.policyGroups}
-                  policyHasComments={loaderData.policyHasComments}
-                  user={user}
-                  writable={loaderData.writable}
-                />
-              ))}
-            </TableBody>
-          </Table>
+          <div className="flex flex-col gap-3 md:hidden">
+            {loaderData.unlinkedHeadscaleUsers.map((user) => (
+              <HeadscaleUserCard
+                canEditGroups={loaderData.canEditGroups}
+                key={user.id}
+                policyGroups={loaderData.policyGroups}
+                policyHasComments={loaderData.policyHasComments}
+                user={user}
+                writable={loaderData.writable}
+              />
+            ))}
+          </div>
+          <div className="hidden md:block">
+            <Table>
+              <thead>
+                <tr>
+                  <TableHeader>User</TableHeader>
+                  <TableHeader>Created</TableHeader>
+                  <TableHeader>Last seen</TableHeader>
+                  <TableHeader className="w-12">
+                    <span className="sr-only">Actions</span>
+                  </TableHeader>
+                </tr>
+              </thead>
+              <TableBody>
+                {loaderData.unlinkedHeadscaleUsers.map((user) => (
+                  <HeadscaleUserRow
+                    canEditGroups={loaderData.canEditGroups}
+                    key={user.id}
+                    policyGroups={loaderData.policyGroups}
+                    policyHasComments={loaderData.policyHasComments}
+                    user={user}
+                    writable={loaderData.writable}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </section>
       )}
     </>
