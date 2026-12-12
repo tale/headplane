@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { capabilitiesFor } from "~/server/headscale/api/capabilities";
+import { makeAuthApi } from "~/server/headscale/api/resources/auth";
 import { makeNodeApi } from "~/server/headscale/api/resources/nodes";
 import { makeUserApi } from "~/server/headscale/api/resources/users";
 import { parseServerVersion } from "~/server/headscale/api/server-version";
@@ -54,6 +55,31 @@ describe("Headscale API path encoding", () => {
         method: "POST",
         path: "v1/user/3/rename/..%2F..%2F..%2Fuser%2F4%2Frename%2Fpwned-user%40",
         apiKey: "api-key",
+      },
+    ]);
+  });
+});
+
+describe("Headscale SSH checks", () => {
+  test("approves and rejects a check by its ID", async () => {
+    const { calls, transport } = createTransportRecorder();
+    const auth = makeAuthApi(transport, capabilitiesFor(parseServerVersion("0.29.0")), "api-key");
+
+    await auth.approve("hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX");
+    await auth.reject("hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX");
+
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "v1/auth/approve",
+        apiKey: "api-key",
+        body: { authId: "hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX" },
+      },
+      {
+        method: "POST",
+        path: "v1/auth/reject",
+        apiKey: "api-key",
+        body: { authId: "hskey-authreq-ABCDEFGHIJKLMNOPQRSTUVWX" },
       },
     ]);
   });

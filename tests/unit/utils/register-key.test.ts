@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { normalizeRegistrationKey } from "~/utils/register-key";
+import { normalizeSshCheckId, normalizeRegistrationKey } from "~/utils/register-key";
 
 const suffix = "ABCDEFGHIJKLMNOPQRSTUVWX";
 const key = `hskey-authreq-${suffix}`;
@@ -53,5 +53,36 @@ describe("normalizeRegistrationKey", () => {
     expect(normalizeRegistrationKey("not-a-registration-key")).toBeNull();
     expect(normalizeRegistrationKey("hskey-authreq-short")).toBeNull();
     expect(normalizeRegistrationKey("https://headscale.example.com/register/not-a-key")).toBeNull();
+  });
+});
+
+describe("normalizeSshCheckId", () => {
+  test("keeps an SSH check's ID", () => {
+    expect(normalizeSshCheckId(`  ${key}\n`)).toBe(key);
+  });
+
+  test("extracts the ID from the banner of a Tailscale SSH check", () => {
+    expect(
+      normalizeSshCheckId(
+        `# Headscale SSH requires an additional check.\n# To authenticate, visit: https://headscale.example.com/auth/${key}\n`,
+      ),
+    ).toBe(key);
+  });
+
+  test("extracts the ID from a URL-encoded auth link", () => {
+    expect(
+      normalizeSshCheckId(`https://headscale.example.com/auth/${encodeURIComponent(key)}?x=1`),
+    ).toBe(key);
+  });
+
+  test("refuses a registration link, which approving would not admit", () => {
+    expect(normalizeSshCheckId(`https://headscale.example.com/register/${key}`)).toBeNull();
+  });
+
+  test("rejects legacy machine keys and other text", () => {
+    expect(normalizeSshCheckId(legacyKey)).toBeNull();
+    expect(normalizeSshCheckId(suffix)).toBeNull();
+    expect(normalizeSshCheckId("https://headscale.example.com/auth/%E0%A4%A")).toBeNull();
+    expect(normalizeSshCheckId("")).toBeNull();
   });
 });

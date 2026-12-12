@@ -42,6 +42,7 @@ for (const version of testedVersions()) {
   const hasStableKeyIds = gte(version, "0.28.0");
   const canDisableExpiry = gte(version, "0.29.0");
   const acceptsGrants = gte(version, "0.29.0");
+  const decidesSshChecks = gte(version, "0.29.0");
 
   // Tests use unique names so they can share one tailnet and run at once.
   describe.concurrent(`Headscale ${version} contract`, () => {
@@ -68,6 +69,7 @@ for (const version of testedVersions()) {
         registerKeyIncludesAuthReqPrefix: canDisableExpiry,
         keyExpiryCanBeDisabled: canDisableExpiry,
         policySupportsGrants: acceptsGrants,
+        sshChecksCanBeDecided: decidesSshChecks,
       });
     });
 
@@ -424,6 +426,21 @@ for (const version of testedVersions()) {
           registerMethod: "REGISTER_METHOD_CLI",
         });
       });
+
+      // Pins the 404 the SSH check dialogs turn into their own message.
+      test.runIf(decidesSshChecks)(
+        "deciding an SSH check Headscale no longer holds is not found",
+        async () => {
+          const gone = "hskey-authreq-AAAAAAAAAAAAAAAAAAAAAAAA";
+
+          expect(await rejection(api.auth.approve(gone))).toBe(
+            `No pending auth session for auth_id ${gone}`,
+          );
+          expect(await rejection(api.auth.reject(gone))).toBe(
+            `No pending auth session for auth_id ${gone}`,
+          );
+        },
+      );
 
       test("a malformed registration key is rejected", async () => {
         const user = await api.users.create({ name: unique("badreg") });
