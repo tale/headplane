@@ -262,7 +262,7 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
     }
 
     // Quadlet can replace the container, keeping the selector but changing its ID.
-    let containerId = await this.resolveContainer(client, apiVersion);
+    const containerId = await this.resolveContainer(client, apiVersion);
     if (containerId === undefined) {
       return false;
     }
@@ -283,12 +283,6 @@ export default class DockerIntegration extends Integration<typeof configSchema.f
           await response.body.dump();
           attempts++;
           await setTimeout(1000);
-          if (response.statusCode === 404) {
-            containerId = await this.resolveContainer(client, apiVersion);
-            if (containerId === undefined) {
-              return false;
-            }
-          }
           continue;
         }
 
