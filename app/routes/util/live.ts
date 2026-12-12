@@ -14,8 +14,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   try {
     ({ api } = await getRequestApi(request));
   } catch {
-    // A missing or expired session isn't a server error. Answer 401 so the
-    // page stops reconnecting and sends the user to sign in.
+    // A missing or expired session isn't a server error
     throw data("Unauthorized", { status: 401 });
   }
 

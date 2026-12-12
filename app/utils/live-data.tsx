@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useHref, useNavigate, useRevalidator } from "react-router";
+import { useHref, useRevalidator } from "react-router";
 
 const LiveDataContext = createContext({
   paused: false,
@@ -27,7 +27,6 @@ interface ChangedEvent {
 export function LiveDataProvider({ children }: LiveDataProps) {
   const revalidator = useRevalidator();
   const liveUrl = useHref("/events/live");
-  const navigate = useNavigate();
   const [paused, setPaused] = useState(false);
 
   // This ref is a bit sus but it's needed to ensure the SSE handshake does
@@ -58,8 +57,6 @@ export function LiveDataProvider({ children }: LiveDataProps) {
 
       return;
     }
-
-    const controller = new AbortController();
 
     function connect() {
       const sse = new EventSource(liveUrl);
@@ -94,29 +91,9 @@ export function LiveDataProvider({ children }: LiveDataProps) {
         } catch {}
       });
 
-      sse.onerror = async () => {
+      sse.onerror = () => {
         sse.close();
         eventSourceRef.current = null;
-
-        // EventSource doesn't expose the response status, so ask once more
-        // to see whether the session is gone.
-        try {
-          const response = await fetch(liveUrl, { signal: controller.signal });
-          await response.body?.cancel();
-          if (response.status === 401) {
-            // An expired session won't recover by retrying. Send the user to
-            // sign in; the login page pauses live data.
-            void navigate("/login");
-            return;
-          }
-        } catch {
-          // Network errors fall through to the usual reconnect.
-        }
-
-        if (controller.signal.aborted) {
-          return;
-        }
-
         const delay = backoffRef.current;
         backoffRef.current = Math.min(delay * 2, 30_000);
         reconnectTimer.current = setTimeout(connect, delay);
@@ -125,7 +102,6 @@ export function LiveDataProvider({ children }: LiveDataProps) {
 
     connect();
     return () => {
-      controller.abort();
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
         eventSourceRef.current = null;
@@ -136,7 +112,7 @@ export function LiveDataProvider({ children }: LiveDataProps) {
         reconnectTimer.current = null;
       }
     };
-  }, [paused, revalidateIfIdle, liveUrl, navigate]);
+  }, [paused, revalidateIfIdle, liveUrl]);
 
   // If the tab becomes visible and is marked dirty, revalidate
   useEffect(() => {
