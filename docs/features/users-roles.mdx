@@ -3,6 +3,7 @@ title: Users & roles
 description: How Headplane accounts, roles and links to Headscale users work.
 ---
 
+import { versions } from "@/lib/versions";
 import usersLight from "../assets/users-light.png";
 import usersDark from "../assets/users-dark.png";
 import homeLight from "../assets/home-light.png";
@@ -106,3 +107,21 @@ the **Users** page.
 Other roles can't pick a user for themselves, because a link grants access to
 that user's machines and auth keys. Until someone links them, their home page
 asks them to contact an administrator.
+
+## Editing a profile
+
+Anyone with a linked account can change the display name and profile picture of
+their own Headscale user, whatever their role. Members open **Edit profile** on
+their home page, and everyone else finds it in the account menu at the top
+right. The picture is an absolute `http` or `https` URL, and an empty field
+clears the value.
+
+This needs Headscale {versions.headscale.profiles} or newer. On older versions,
+and for Headscale users created through Headscale's own OIDC, the profile is
+shown read-only. Headscale takes those users' details from the identity
+provider, so they change there.
+
+The username and email can't be changed from the profile page. ACL policies
+refer to users by `name@` and by email, so changing either one would let a
+person take over the access granted to another identity. Administrators can
+still rename users from the **Users** page.

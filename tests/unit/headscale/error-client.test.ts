@@ -27,6 +27,14 @@ describe("headscaleErrorMessage", () => {
     expect(headscaleErrorMessage(error)).toBe("User not found");
   });
 
+  test("reads the detail of a problem+json body", () => {
+    const error = apiError(403, "{}", {
+      code: "forbidden",
+      detail: "an OIDC user can't be changed",
+    });
+    expect(headscaleErrorMessage(error)).toBe("An OIDC user can't be changed");
+  });
+
   test("falls back to the raw body", () => {
     expect(headscaleErrorMessage(apiError(401, "Unauthorized", null))).toBe("Unauthorized");
   });

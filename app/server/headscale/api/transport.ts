@@ -22,7 +22,7 @@ import { type HeadscaleAPIError, isApiError } from "./error-client";
 export interface TransportRequest {
   method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
   /** API path without the `/api/` prefix (e.g. `v1/node`). */
-  path: `v1/${string}`;
+  path: `v1/${string}` | `headscale/v0/${string}`;
   apiKey: string;
   /** JSON request body for non-GET/DELETE requests. */
   body?: Record<string, unknown>;

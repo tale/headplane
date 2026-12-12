@@ -16,11 +16,19 @@ export interface ListUsersFilter {
   email?: string;
 }
 
+// Name and email are left out on purpose: the policy matches users by them.
+export interface UpdateUserFields {
+  displayName?: string;
+  profilePicUrl?: string;
+}
+
 export interface UserApi {
   list(filter?: ListUsersFilter): Promise<User[]>;
   create(opts: CreateUserOptions): Promise<User>;
   delete(id: string): Promise<void>;
   rename(id: string, newName: string): Promise<void>;
+  /** Needs `capabilities.usersCanBeUpdated`. An empty string clears a field. */
+  update(id: string, fields: UpdateUserFields): Promise<void>;
 }
 
 export function makeUserApi(
@@ -60,6 +68,14 @@ export function makeUserApi(
         method: "POST",
         path: `v1/user/${id}/rename/${encodeURIComponent(newName)}`,
         apiKey,
+      });
+    },
+    update: async (id, { displayName, profilePicUrl }) => {
+      await transport.request({
+        method: "PATCH",
+        path: `headscale/v0/users/${encodeURIComponent(id)}`,
+        apiKey,
+        body: { displayName, profilePicUrl },
       });
     },
   };
