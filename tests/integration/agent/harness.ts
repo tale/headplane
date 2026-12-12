@@ -65,7 +65,7 @@ export async function createHarness(version: string, options: HarnessOptions = {
         work_dir: overrides.workDir ?? workDir,
         tailscale_netns: false,
       },
-      proxy.url,
+      { url: proxy.url },
       managerApi,
       true,
       db,

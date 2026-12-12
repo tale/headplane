@@ -44,6 +44,9 @@ certificates (Let's Encrypt, ZeroSSL, etc.) keep working.
 > other than that specific cert for Headscale, but `NODE_EXTRA_CA_CERTS` is
 > the right tool whenever you simply want to add a CA to the trusted set.
 
+The [agent](/features/agent) also trusts the certificates from both settings,
+in addition to the system's CAs, since it connects to public DERP servers.
+
 ## TLS Termination
 
 Headplane can terminate TLS itself when both `server.tls_cert_path` and
