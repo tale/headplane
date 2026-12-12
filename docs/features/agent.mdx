@@ -92,6 +92,10 @@ removed by hand.
 - **The agent doesn't start**: Headplane's log says why. The usual causes are
   a missing `headscale.api_key`, Headscale older than
   {versions.headscale.agent}, or no binary at `executable_path`.
+- **The agent's log says `certificate signed by unknown authority`**:
+  Headscale uses a private CA. The agent trusts the same extra certificates as
+  Headplane, so set `NODE_EXTRA_CA_CERTS` or `headscale.tls_cert_path` as
+  described in [TLS & certificates](/configuration/tls).
 - **Some machines have no version or OS**: the ACL policy keeps them from
   being the agent's peers. See [access rules](#access-rules).
 - **The agent can't reach Headscale from a container**: in a container with

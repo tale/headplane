@@ -36,6 +36,9 @@ trusts only that certificate, and nothing from the system store. Use it to pin
 Headscale to one certificate. To add a CA, `NODE_EXTRA_CA_CERTS` is the better
 fit.
 
+The [agent](/features/agent) trusts the certificates from both settings in
+addition to the system's CAs, since it also connects to public DERP servers.
+
 ## TLS termination
 
 Headplane can serve HTTPS itself when both `server.tls_cert_path` and
