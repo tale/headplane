@@ -420,15 +420,19 @@ describe("authorization", () => {
     expect(auth.can(apiKeyPrincipal, Capabilities.owner)).toBe(true);
   });
 
-  test("canManageNode() returns true when user owns the node (matching headscaleUserId)", () => {
-    expect(auth.canManageNode(oidcPrincipal, machine)).toBe(true);
-  });
-
-  test("canManageNode() returns false when user doesn't own the node and lacks write_machines", () => {
-    const otherMachine: Machine = {
-      ...machine,
-      user: { id: "hs-other", name: "other", createdAt: "" },
+  test("nodeAccess() limits owners to their own untagged nodes", () => {
+    const member: Principal = {
+      kind: "oidc",
+      sessionId: "test",
+      user: { id: "u2", subject: "sub2", role: "member", headscaleUserId: "hs-1" },
+      profile: { name: "Member" },
     };
-    expect(auth.canManageNode(oidcPrincipal, otherMachine)).toBe(false);
+    const other: Machine = { ...machine, user: { id: "hs-other", name: "other", createdAt: "" } };
+
+    expect(auth.nodeAccess(oidcPrincipal, machine)).toBe("owner");
+    expect(auth.nodeAccess(oidcPrincipal, { ...machine, tags: ["tag:server"] })).toBe("none");
+    expect(auth.nodeAccess(oidcPrincipal, other)).toBe("none");
+    expect(auth.nodeAccess(member, machine)).toBe("none");
+    expect(auth.nodeAccess(apiKeyPrincipal, other)).toBe("full");
   });
 });

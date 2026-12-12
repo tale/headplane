@@ -7,6 +7,9 @@
 - Enabling more than one integration now turns them all off, with an error in the log. Keep one.
 - After signing in with single sign-on, only owners, admins and IT admins can pick which Headscale user their account links to. Everyone else links automatically or is linked from the **Users** page.
 - Builds no longer read `__INTERNAL_PREFIX`. If a build used it to serve Headplane somewhere other than `/admin`, set `server.base_path` to that path instead.
+- Headplane's single sign-on now applies Headscale's `oidc.allowed_domains`, `oidc.allowed_groups` and `oidc.allowed_users` whenever Headplane can read Headscale's config. Check that everyone who signs in to Headplane passes them. With `allowed_groups`, add `groups` to Headplane's `oidc.scope` if the provider only sends that claim when asked, or nobody but the owner gets in.
+- Auditors and viewers can no longer change the tags, routes, key expiry or owner of their own machines. Give anyone who needs to a role that manages machines, such as IT admin.
+- With `oidc.disable_api_key_login`, API keys are refused while single sign-on works. Anyone who still signs in with an API key needs an SSO account instead.
 
 ## Changes
 
@@ -78,6 +81,11 @@
 - Records in a writable `dns.extra_records_path` file can now be edited even when the Headscale configuration file is read-only.
 - Turning off key expiry on Headscale 0.27 or 0.28 no longer signs the machine out. Headplane now explains that this needs Headscale 0.29 or newer.
 - Acting on a machine that was deleted elsewhere now says the machine no longer exists.
+- Auditors, viewers and members could change anything about their own machines by submitting the form directly, including tags, which can grant a machine more access in the policy. Now auditors and viewers can only rename, expire and remove their own machines, and members can't manage machines at all.
+- A tagged machine no longer counts as belonging to the user who registered it. On Headscale 0.28, that user could still manage it, because Headscale keeps reporting them as its owner.
+- Auditors and viewers can no longer add tags to the auth keys they create for themselves. The tags field is hidden for them, and tags need permission to create keys for anyone.
+- `oidc.disable_api_key_login` now refuses API keys at sign-in, not only on the page. Previously it hid the field, but a submitted key still signed in. API keys still work while single sign-on is unavailable.
+- Headplane's single sign-on now applies Headscale's sign-in restrictions, as the **Sign-in restrictions** page already said it did. Previously anyone the provider let in could get a Headplane account. The owner is always let through, so a restriction can't lock them out (via [#688](https://github.com/tale/headplane/pull/688)).
 - The ACL page no longer shows an empty, editable policy when Headscale can't load it. With Headscale's default file-mode configuration it now shows the policy as read-only, and other errors are reported instead of offering to overwrite the policy.
 - Browser SSH shows why a session couldn't open, such as SSH rules that don't allow the chosen user, instead of a spinner that never ends. A session that stalls while connecting now gives up after 30 seconds.
 - Browser SSH works with SSH rules that use the `check` action on Headscale 0.29. The page links to the sign-in Headscale asks for, and the session opens once it's done (closes [#591](https://github.com/tale/headplane/issues/591)).

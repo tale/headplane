@@ -2,9 +2,11 @@ import { chmod, readFile } from "node:fs/promises";
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { loader as oidcCallback } from "~/routes/auth/oidc-callback";
+import { loader as oidcStart } from "~/routes/auth/oidc-start";
 import { restrictionAction } from "~/routes/settings/restrictions/actions";
 
-import { HEADSCALE_OIDC, startTailnetDex } from "../../harness/dex";
+import { HEADPLANE_URL, HEADSCALE_OIDC, startTailnetDex } from "../../harness/dex";
 import { HARNESS_LABEL } from "../../harness/headscale";
 import { createTailnet, type Tailnet } from "../../harness/tailnet";
 import { testedVersions } from "../../harness/versions";
@@ -101,6 +103,45 @@ describe.for(testedVersions())("sign-in restrictions on Headscale %s", (version)
     ).toBe(200);
 
     await expectAdmitted("domain-returning", "mallory@other.test");
+  });
+
+  test("Headplane's own sign-in follows the restrictions, except for its owner", async () => {
+    const sso = await tailnet.headplane({
+      config: { server: { base_url: HEADPLANE_URL }, oidc: dex.headplaneOidc },
+    });
+
+    async function signIn(email: string) {
+      const start = (await sso.call(oidcStart, "/oidc/start")) as Response;
+      const back = await dex.signIn(start.headers.get("Location")!, email);
+      const result = (await sso.call(oidcCallback, "/oidc/callback", {
+        as: start.headers.get("Set-Cookie")!.split(";")[0],
+        search: new URL(back.location!).search,
+      })) as Response;
+
+      return result.headers.get("Location");
+    }
+
+    // The first account becomes the owner.
+    expect(await signIn("mallory@other.test")).not.toMatch(/^\/login/);
+    const [mallory] = await sso.ctx.auth.listUsers();
+    const ownerCookie = (
+      await sso.ctx.auth.createOidcSession(mallory.id, { name: "Mallory" })
+    ).split(";")[0];
+    const restrict = (intent: string) =>
+      sso.call(restrictionAction, "/settings/restrictions", {
+        as: ownerCookie,
+        form: { intent, type: "domain", value: "allowed.test" },
+      });
+
+    expect(statusOf(await restrict("add"))).toBe(200);
+    expect(await signIn("eve@other.test")).toBe("/login?s=error_not_allowed");
+    expect(await signIn("alice@allowed.test")).not.toMatch(/^\/login/);
+    expect(await signIn("mallory@other.test")).not.toMatch(/^\/login/);
+    expect((await sso.ctx.auth.listUsers()).map((user) => user.email)).not.toContain(
+      "eve@other.test",
+    );
+
+    expect(statusOf(await restrict("remove"))).toBe(200);
   });
 
   test("a user restriction lets only that user in", async () => {

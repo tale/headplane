@@ -26,6 +26,7 @@ export const machineAction = createAction({
     const liveStore = context.get(headscaleLiveStoreContext);
     const { capabilities } = context.get(headscaleContext);
 
+    // Owners may rename, expire and delete; everything else needs write_machines.
     async function requireNode(id: string) {
       const node = await api.nodes.get(id).catch((error: unknown) => {
         if (isDataWithApiError(error) && error.data.statusCode === 404) {
@@ -35,7 +36,7 @@ export const machineAction = createAction({
         throw error;
       });
 
-      if (!auth.canManageNode(principal, node)) {
+      if (auth.nodeAccess(principal, node) === "none") {
         throw new ActionError("You don't have permission to manage this machine.", 403);
       }
 
@@ -99,6 +100,7 @@ export const machineAction = createAction({
       },
     },
     toggle_expiry: {
+      capability: Capabilities.write_machines,
       fields: { node_id: nodeId, disable_expiry: toggle },
       async handler(input, { api, capabilities, requireNode, refresh }) {
         const node = await requireNode(input.node_id);
@@ -115,6 +117,7 @@ export const machineAction = createAction({
       },
     },
     update_tags: {
+      capability: Capabilities.write_machines,
       fields: { node_id: nodeId, tags: list() },
       async handler(input, { api, requireNode, refresh }) {
         const node = await requireNode(input.node_id);
@@ -125,6 +128,7 @@ export const machineAction = createAction({
       },
     },
     update_routes: {
+      capability: Capabilities.write_machines,
       fields: { node_id: nodeId, routes: list(), enabled: toggle },
       async handler(input, { api, requireNode, refresh }) {
         const node = await requireNode(input.node_id);
@@ -140,6 +144,7 @@ export const machineAction = createAction({
       },
     },
     reassign: {
+      capability: Capabilities.write_machines,
       fields: {
         node_id: nodeId,
         user_id: v.pipe(v.string(), v.minLength(1, "Choose an owner.")),

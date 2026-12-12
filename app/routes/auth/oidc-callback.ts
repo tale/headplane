@@ -4,11 +4,13 @@ import {
   appConfigContext,
   authContext,
   headscaleApiKeyContext,
+  headscaleConfigContext,
   headscaleContext,
   oidcContext,
 } from "~/server/context";
 import { headscaleErrorMessage } from "~/server/headscale/api/error-client";
 import { logOidcError } from "~/server/oidc/provider";
+import { hasRestrictions, signInRefusal } from "~/server/oidc/restrictions";
 import { findHeadscaleUserBySubject } from "~/server/web/headscale-identity";
 import { Roles } from "~/server/web/roles";
 import log from "~/utils/log";
@@ -56,13 +58,40 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
     redirectUri: redirect_uri,
   };
 
-  const result = await service.handleCallback(url.searchParams, flowState);
+  // Without Headscale's config there are no restrictions to read.
+  const oidcConfig = context.get(headscaleConfigContext).getOIDCConfig();
+  const restrictions = oidcConfig && {
+    ...oidcConfig,
+    requireVerifiedEmail:
+      headscale.capabilities.signInCanRequireVerifiedEmail && oidcConfig.emailVerifiedRequired,
+  };
+  const isRestricted = restrictions !== undefined && hasRestrictions(restrictions);
+
+  const result = await service.handleCallback(url.searchParams, flowState, {
+    readUserInfo: isRestricted,
+  });
   if (!result.ok) {
     logOidcError("OIDC callback failed", result.error);
     return redirect("/login?s=error_auth_failed", { headers: { "Set-Cookie": clearState } });
   }
 
   const identity = result.value;
+  const refusal = isRestricted ? signInRefusal(restrictions, identity) : undefined;
+  if (refusal) {
+    // Owners get through so a restriction can't lock them out of fixing it.
+    if ((await auth.roleForSubject(identity.subject)) !== "owner") {
+      log.warn(
+        "auth",
+        "Refused SSO sign-in for %s: %s",
+        identity.email ?? identity.subject,
+        refusal,
+      );
+      return redirect("/login?s=error_not_allowed", { headers: { "Set-Cookie": clearState } });
+    }
+
+    log.warn("auth", "Letting owner %s sign in despite: %s", identity.subject, refusal);
+  }
+
   const claimedRole =
     identity.role && identity.role !== "owner" && identity.role in Roles
       ? identity.role

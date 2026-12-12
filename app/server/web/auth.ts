@@ -66,6 +66,9 @@ interface CookiePayload {
   };
 }
 
+// "owner" may only rename, expire and delete the node.
+export type NodeAccess = "full" | "owner" | "none";
+
 export interface AuthServiceOptions {
   secret: string;
   headscaleApiKey?: string;
@@ -86,7 +89,7 @@ export interface AuthService {
   require(request: Request): Promise<Principal>;
   requireCapability(request: Request, capabilities: Capabilities): Promise<Principal>;
   can(principal: Principal, capabilities: Capabilities): boolean;
-  canManageNode(principal: Principal, node: Machine): boolean;
+  nodeAccess(principal: Principal, node: Machine): NodeAccess;
   getHeadscaleApiKey(principal: Principal): string;
   createOidcSession(
     userId: string,
@@ -563,18 +566,23 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
     return (capabilities & roleCaps) === capabilities;
   }
 
-  function canManageNode(principal: Principal, node: Machine): boolean {
-    if (principal.kind === "api_key") {
-      return true;
+  function nodeAccess(principal: Principal, node: Machine): NodeAccess {
+    if (can(principal, Capabilities.write_machines)) {
+      return "full";
     }
 
-    const caps = Roles[principal.user.role];
-    if ((caps & Capabilities.write_machines) !== 0) {
-      return true;
+    if (principal.kind === "api_key" || !can(principal, Capabilities.ui_access)) {
+      return "none";
+    }
+
+    // A tagged node belongs to its tags. On 0.28 a single-node read still
+    // reports the user who registered it.
+    if (node.tags.length > 0) {
+      return "none";
     }
 
     const hsUserId = principal.user.headscaleUserId;
-    return hsUserId !== undefined && node.user?.id === hsUserId;
+    return hsUserId !== undefined && node.user?.id === hsUserId ? "owner" : "none";
   }
 
   function getHeadscaleApiKey(principal: Principal): string {
@@ -838,7 +846,7 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
     require: require,
     requireCapability,
     can,
-    canManageNode,
+    nodeAccess,
     getHeadscaleApiKey,
     createOidcSession,
     createApiKeySession,

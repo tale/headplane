@@ -106,3 +106,14 @@ the **Users** page.
 Other roles can't pick a user for themselves, because a link grants access to
 that user's machines and auth keys. Until someone links them, their home page
 asks them to contact an administrator.
+
+### What a link allows
+
+Roles that can't manage machines (auditors and viewers) can still rename,
+expire and remove their own user's machines. Changing tags, routes, key expiry
+or a machine's owner needs a role that manages machines. A tagged machine
+belongs to its tags rather than a user, so only those roles can manage it.
+Members can't manage machines at all, linked or not.
+
+Auth keys that auditors and viewers create for themselves can't carry tags,
+since a tag would give the machine that tag's access in the policy.

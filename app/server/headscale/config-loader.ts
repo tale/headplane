@@ -28,6 +28,7 @@ interface OIDCConfigView {
   allowedDomains: string[];
   allowedGroups: string[];
   allowedUsers: string[];
+  emailVerifiedRequired: boolean;
 }
 
 interface ParsedDNSConfig {
@@ -111,6 +112,7 @@ const oidcConfigSchema = v.object({
   allowed_domains: v.optional(v.fallback(stringArraySchema, []), []),
   allowed_groups: v.optional(v.fallback(stringArraySchema, []), []),
   allowed_users: v.optional(v.fallback(stringArraySchema, []), []),
+  email_verified_required: v.optional(v.fallback(goBooleanSchema, true), true),
 });
 const rawOIDCConfigSchema = v.fallback(
   v.object({
@@ -219,6 +221,7 @@ function getOIDCConfig(config: HeadscaleConfigState): OIDCConfigView | undefined
     allowedDomains: oidc.output.allowed_domains,
     allowedGroups: oidc.output.allowed_groups,
     allowedUsers: oidc.output.allowed_users,
+    emailVerifiedRequired: oidc.output.email_verified_required,
   };
 }
 

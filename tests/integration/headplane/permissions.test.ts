@@ -2,6 +2,7 @@ import type { RouteConfigEntry } from "@react-router/dev/routes";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import routes from "~/routes";
+import { machineAction } from "~/routes/machines/machine-actions";
 import type { Role } from "~/server/web/roles";
 
 import { createTailnet, type Tailnet } from "../../harness/tailnet";
@@ -80,7 +81,13 @@ describe("route permissions", () => {
   const cookies = new Map<Role, string>();
 
   beforeAll(async () => {
-    tailnet = await createTailnet();
+    // Headscale only accepts tags the policy declares.
+    tailnet = await createTailnet({
+      policy: {
+        tagOwners: { "tag:web": [] },
+        acls: [{ action: "accept", src: ["*"], dst: ["*:*"] }],
+      },
+    });
     app = await tailnet.headplane();
 
     for (const role of ["owner", "member", "viewer", "auditor"] as const) {
@@ -149,6 +156,51 @@ describe("route permissions", () => {
       }
     },
   );
+
+  // Signs in as a role linked to its own Headscale user, with one machine.
+  async function nodeOwner(role: Role, name: string) {
+    const { cookie, userId } = await app.signIn(role);
+    const user = await tailnet.user(`${name}@`);
+    expect(await app.ctx.auth.linkHeadscaleUser(userId, user.id)).toBe(true);
+    const node = await tailnet.node({ name, user: user.name, routes: ["10.0.1.0/24"] });
+
+    const act = async (intent: string) =>
+      statusOf(
+        await app.call(machineAction, "/machines", {
+          as: cookie,
+          form: { ...form, intent, node_id: node.id, user_id: user.id },
+        }),
+      );
+
+    return { node, act };
+  }
+
+  test("a viewer only renames, expires and deletes their own untagged machine", async () => {
+    const { act } = await nodeOwner("viewer", "viewer-own");
+    for (const intent of ["update_tags", "update_routes", "reassign", "toggle_expiry"]) {
+      expect(await act(intent), intent).toBe(403);
+    }
+
+    expect(await act("rename")).toBe(200);
+    expect(await act("expire")).toBe(200);
+    expect(await act("delete")).toBe(302);
+  });
+
+  test("a tagged machine isn't managed by the user who registered it", async () => {
+    const { node, act } = await nodeOwner("viewer", "viewer-tagged");
+    await app.api.nodes.setTags(node.id, ["tag:web"]);
+
+    for (const intent of ["rename", "expire", "delete"]) {
+      expect(await act(intent), intent).toBe(403);
+    }
+  });
+
+  test("a member can't manage their own machine", async () => {
+    const { act } = await nodeOwner("member", "member-own");
+    for (const intent of machineAction.intents) {
+      expect(await act(intent), intent).toBe(403);
+    }
+  });
 
   test.for(actions.map((entry) => [label(entry), entry] as const))(
     "%s is open to the owner",
