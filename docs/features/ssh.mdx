@@ -77,6 +77,24 @@ The agent removes the temporary machines once they go offline.
   }
 />
 
+## Approving SSH checks
+
+An SSH rule with `"action": "check"` holds a session until it is approved. Any
+SSH client to such a machine, `tailscale ssh` or the browser, prints a link to
+Headscale's `/auth/hskey-authreq-…` page and waits. Without single sign-on on
+Headscale, an admin decides it in Headplane instead (Headscale 0.29 or newer,
+the `write_machines` permission): on **Machines**, **Add machine** → **Approve
+SSH check** or **Reject SSH check**, with the link or the
+`hskey-authreq-…` ID. A link to the machines page with `?ssh_check=<id>` opens
+the approval with the ID filled in. **Review a waiting request** in the same
+menu takes any link or ID a device printed and opens the matching dialog,
+for a check or for a machine waiting to register.
+
+An approval lets that client in for the rule's `checkPeriod`. Headscale keeps
+no list of waiting checks, so the ID comes from the client. A machine waiting
+to register prints a `/register/` link instead, which belongs to **Register
+machine key**.
+
 ## Troubleshooting
 
 ### SSH not available
@@ -160,7 +178,8 @@ named `*`. Use `autogroup:nonroot` or explicit usernames instead:
 SSH rules with `"action": "check"` make people sign in again before a session
 opens. Headplane shows a **Sign in** link above the terminal, and the session
 opens once that sign-in is done. Headscale 0.28 treats `check` like `accept`,
-so this starts with Headscale 0.29.
+so this starts with Headscale 0.29. An admin can also approve the check on the
+machines page ([Approving SSH checks](#approving-ssh-checks)).
 
 ### The session closes right away
 
