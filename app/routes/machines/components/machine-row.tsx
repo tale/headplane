@@ -1,6 +1,7 @@
 import { ArrowUp, Copy } from "lucide-react";
 import { useMemo } from "react";
 
+import Avatar from "~/components/avatar";
 import Link from "~/components/link";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "~/components/menu";
 import StatusCircle from "~/components/status-circle";
@@ -79,7 +80,14 @@ export default function MachineRow({
         </Link>
         <div className="text-muted mt-0.5 ml-[15px] flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           {node.user && !(isTaggedDevicesUser(node.user) && node.tags?.length) ? (
-            <span>{getUserDisplayName(node.user)}</span>
+            <span className="inline-flex items-center gap-1">
+              <Avatar
+                className="size-4 border-0 text-[9px]"
+                name={getUserDisplayName(node.user)}
+                src={node.user.profilePicUrl}
+              />
+              {getUserDisplayName(node.user)}
+            </span>
           ) : undefined}
           {node.tags?.map((tag) => (
             <span className="font-mono" key={tag}>
