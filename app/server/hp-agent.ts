@@ -464,7 +464,12 @@ export async function createAgentManager(
       if (output.error) {
         consecutiveErrors++;
         state.error = output.error;
-        log.error("agent", "Sync error from agent (%d/5): %s", consecutiveErrors, output.error);
+        log.error(
+          "agent",
+          "Sync error from agent (%d in a row): %s",
+          consecutiveErrors,
+          output.error,
+        );
 
         if (consecutiveErrors >= 5) {
           log.warn("agent", "Too many consecutive errors, killing agent process for retry");
@@ -544,14 +549,7 @@ export async function createAgentManager(
       const message =
         headscaleErrorMessage(error) ?? (error instanceof Error ? error.message : String(error));
       state.error = message;
-      log.error("agent", "Sync failed (%d/5): %s", consecutiveErrors, message);
-
-      if (consecutiveErrors >= 5) {
-        log.warn(
-          "agent",
-          "Too many consecutive failures; agent state is being preserved to avoid creating a new host",
-        );
-      }
+      log.error("agent", "Sync failed (%d in a row): %s", consecutiveErrors, message);
     } finally {
       isSyncing = false;
       if (pendingResync) {
