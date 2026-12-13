@@ -1,9 +1,13 @@
 # Next
 
+# 0.8.3 (December 12, 2026)
+
 ## Fixes
 
 - The agent no longer crashes when Headscale sends it a machine without an address, such as one whose stored address is outside Headscale's current prefixes. It skips that machine and keeps syncing the rest (closes [#728](https://github.com/tale/headplane/issues/728)).
 - The agent now trusts the same extra certificate authorities as Headplane, from `NODE_EXTRA_CA_CERTS` and `headscale.tls_cert_path`, so it can connect to a Headscale that uses a private CA. Public certificates stay trusted (closes [#706](https://github.com/tale/headplane/issues/706)).
+
+---
 
 # 0.8.2 (October 22, 2026)
 
