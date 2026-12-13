@@ -96,6 +96,30 @@
 - Accounts created through single sign-on now record their first sign-in. Previously their last sign-in time stayed empty until they signed in again.
 - The session cookie is now `HttpOnly`, so scripts running on the page can't read it. For API key sign-ins the cookie carries the API key itself (closes [#694](https://github.com/tale/headplane/issues/694)).
 
+# 0.8.3 (December 12, 2026)
+
+## Fixes
+
+- The agent no longer crashes when Headscale sends it a machine without an address, such as one whose stored address is outside Headscale's current prefixes. It skips that machine and keeps syncing the rest (closes [#728](https://github.com/tale/headplane/issues/728)).
+- The agent now trusts the same extra certificate authorities as Headplane, from `NODE_EXTRA_CA_CERTS` and `headscale.tls_cert_path`, so it can connect to a Headscale that uses a private CA. Public certificates stay trusted (closes [#706](https://github.com/tale/headplane/issues/706)).
+
+---
+
+# 0.8.2 (October 22, 2026)
+
+This release contains an important security update for Headplane that protects against the [compromised eMudhra intermediate CAs](https://emudhra.com/en/post/certificate-security-incident) with Node.js 24.22.1 and Go 1.27.3. Any native installations should also upgrade to these versions and rebuild the agent.
+
+## Fixes
+
+- Docker images now ship Node.js 24.22.1 and an agent built on Go 1.27.3 (fixes [GHSA-jhh3-g853-mxjc](https://github.com/tale/headplane/security/advisories/GHSA-jhh3-g853-mxjc), reported by [@trouze](https://github.com/trouze)).
+- A machine's page now requires permission to view machines, like the machines list. Previously anyone signed in could open it by its address.
+- The agent no longer creates a new auth key everytime it starts, which caused duplicate machines to be registered on Headscale 0.28.
+  - The agent now reuses its existing key and will delete leftover machines on Headscale if it detects a duplicate.
+  - Restart resiliency and crash recovery have been improved. There is now a 20 second heartbeat to catch an unresponsive agent.
+  - Headplane now rejects an agent work directory it can't write to.
+
+---
+
 # 0.8.1 (October 16, 2026)
 
 This release fixes actions failing with "Bad Request" or "Unexpected Server Error" when Headplane runs behind a reverse proxy that terminates HTTPS. If you made proxy rules rewriting the `Origin` header as a workaround, it's safe to remove them now.
