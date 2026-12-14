@@ -12,7 +12,8 @@ import aclsDark from "../assets/acls-dark.png";
 
 Headscale stores its Access Control List (ACL) as a single HuJSON policy. The
 **Access Control** page edits it two ways: a structured editor for rules, tags
-and groups, and a file editor for the whole policy.
+and groups, and a file editor for the whole policy. A reachability map shows
+which machines and users the saved policy lets talk to each other.
 
 <Figure
   alt="The Access Control page in Headplane"
@@ -81,6 +82,38 @@ links back here.
 Group membership can also be edited from the **Users** page: the row menu has an
 **Edit groups** entry, and the groups a user belongs to are shown under their
 name. Both surfaces write to the same `groups` section of the policy.
+
+## Reachability map
+
+The **Reachability map** tab draws what the saved policy allows: every machine,
+and a line for each direction traffic is permitted. Both `acls` and the network
+part of `grants` (`src`, `dst` and the ports in `ip`) are evaluated, while
+grant app capabilities are not drawn. Destinations outside the tailnet appear as
+**Internet** and as one node per subnet.
+
+- **Devices** shows one node per machine, labelled and ordered by owner. Tagged
+  machines are grouped by their tags rather than by the user who registered
+  them.
+- **Users** folds each user's untagged machines into a single node, so lines
+  read user to user and user to tagged machine. Traffic between one user's own
+  machines has no line in this view.
+
+The arrowhead gives a line's direction: filled for traffic the highlighted node
+can start, hollow for traffic that reaches it, and one at each end when it goes
+both ways. In the **Users** view, the number on a line counts the
+machine-to-machine flows it stands for. A rule Headscale would reject, such as
+a destination without a port, draws no line and is listed as a warning instead.
+
+Clicking a node adds it to the filter: one node shows everything it talks to,
+two or more show only the traffic between them. The filter list groups machines
+by owner, with **select all** for each one. Clicking a line lists the rules
+that permit it, and the magnifier on a rule opens it in the file editor. Nodes
+and lines can also be reached with **Tab**: **Enter** selects,
+and **I** inspects a node.
+
+The map shows the saved policy, not unsaved edits. Machines need the permission
+to view machines, and users without machines are only listed with the
+permission to view users.
 
 ## Editing the file directly
 
