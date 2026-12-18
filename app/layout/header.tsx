@@ -14,6 +14,8 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "~/compo
 import cn from "~/utils/cn";
 import type { ColorScheme } from "~/utils/color-scheme";
 
+import { isTabVisible } from "./tabs";
+
 export interface HeaderProps {
   user: {
     subject: string;
@@ -29,6 +31,7 @@ export interface HeaderProps {
     users: boolean;
     policy: boolean;
     settings: boolean;
+    authKeys: boolean;
   };
   configAvailable: boolean;
 }
@@ -62,9 +65,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
   // following the redirect on the client.
   const location = useLocation();
   const returnTo = location.pathname + location.search;
-  const visibleTabs = tabs.filter(
-    (tab) => access[tab.key] && ((tab.key !== "dns" && tab.key !== "settings") || configAvailable),
-  );
+  const visibleTabs = tabs.filter((tab) => isTabVisible(tab.key, access, configAvailable));
 
   return (
     <header className={cn("sticky top-0 z-20 bg-surface text-fg", "border-b border-line")}>
