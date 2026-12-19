@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router";
 
 import PageHeader from "~/components/page-header";
+import { useTranslation } from "~/i18n";
 import { authContext, headscaleConfigContext } from "~/server/context";
 import cn from "~/utils/cn";
 
@@ -16,22 +17,23 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 export default function Layout({ loaderData }: Route.ComponentProps) {
+  const t = useTranslation();
   const items = [
-    { to: "/settings/auth-keys", label: "Auth keys" },
+    { to: "/settings/auth-keys", label: t("Auth keys") },
     ...(loaderData.hasRestrictions
-      ? [{ to: "/settings/restrictions", label: "Sign-in restrictions" }]
+      ? [{ to: "/settings/restrictions", label: t("Sign-in restrictions") }]
       : []),
-    { to: "/settings/agent", label: "Agent" },
+    { to: "/settings/agent", label: t("Agent") },
   ];
 
   return (
     <>
       <PageHeader
-        description="How machines join your tailnet, who can sign in, and the Headplane agent."
-        title="Settings"
+        description={t("How machines join your tailnet, who can sign in, and the Headplane agent.")}
+        title={t("Settings")}
       />
       <div className="grid gap-x-12 gap-y-6 md:grid-cols-[11rem_minmax(0,1fr)]">
-        <nav aria-label="Settings" className="min-w-0">
+        <nav aria-label={t("Settings")} className="min-w-0">
           <ul className="-mx-2 flex gap-1 overflow-x-auto md:mx-0 md:flex-col">
             {items.map((item) => (
               <li key={item.to}>

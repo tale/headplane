@@ -4,6 +4,7 @@ import Callout from "~/components/callout";
 import Link from "~/components/link";
 import PageError from "~/components/page-error";
 import PageHeader from "~/components/page-header";
+import { useTranslation } from "~/i18n";
 import { authContext, headscaleConfigContext, integrationContext } from "~/server/context";
 import { Capabilities } from "~/server/web/roles";
 import { toastClientAction } from "~/utils/toast";
@@ -46,6 +47,7 @@ export const action = dnsAction;
 export const clientAction = toastClientAction;
 
 export default function Page() {
+  const t = useTranslation();
   const data = useLoaderData<typeof loader>();
   const isDisabled = data.access === false || data.writable === false;
 
@@ -54,13 +56,13 @@ export default function Page() {
       <PageHeader
         description={
           <>
-            Control how devices on your tailnet resolve names.{" "}
+            {t("Control how devices on your tailnet resolve names.")}{" "}
             <Link external styled to="https://headscale.net/stable/ref/dns">
-              Docs
+              {t("Docs")}
             </Link>
           </>
         }
-        title="DNS"
+        title={t("DNS")}
       />
       <div className="max-w-5xl">
         {isDisabled && (

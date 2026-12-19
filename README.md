@@ -32,6 +32,18 @@ These are some of the features that Headplane offers:
 - The ability to edit DNS settings and automatically provision Headscale
 - Configurability for Headscale's settings
 
+## Interface language
+
+Headplane uses your browser's preferred supported language on first visit and
+falls back to English. Choose **English** or **简体中文** in the account menu to
+save an override in this browser for one year. The first translation pass covers
+navigation, sign-in and common overview labels. Other text remains in English.
+
+To translate another label, add its English source and Simplified Chinese text to
+`app/i18n/zh-CN.ts`, call `const t = useTranslation()` in the component and
+render `{t("Users")}` for a label like Users. Keep user data and configuration
+values outside the catalog.
+
 ## Deployment
 
 Refer to the [website](https://headplane.net) for detailed installation instructions.

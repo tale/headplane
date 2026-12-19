@@ -10,6 +10,7 @@ import Link from "~/components/link";
 import PageError, { ErrorState } from "~/components/page-error";
 import PageHeader from "~/components/page-header";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "~/components/tabs";
+import { useTranslation } from "~/i18n";
 import { isApiError } from "~/server/headscale/api/error-client";
 import {
   parsePolicy,
@@ -42,6 +43,7 @@ export const clientAction = toastClientAction;
 export default function Page({
   loaderData: { access, writable, canEditGrants, policy, users, tagUsage },
 }: Route.ComponentProps) {
+  const t = useTranslation();
   const [codePolicy, setCodePolicy] = useState(policy);
   const [savedPolicy, setSavedPolicy] = useState(policy);
   if (savedPolicy !== policy) {
@@ -74,11 +76,11 @@ export default function Page({
         <div className="p-4">
           <Callout
             className="my-4 max-w-2xl"
-            title="Policy cannot be edited visually"
+            title={t("Policy cannot be edited visually")}
             variant="error"
           >
-            The policy could not be parsed ({parsed.error}). Fix it in the <Code>Edit file</Code>{" "}
-            tab and the visual editor will come back.
+            The policy could not be parsed ({parsed.error}). Fix it in the{" "}
+            <Code>{t("Edit file")}</Code> tab and the visual editor will come back.
           </Callout>
         </div>
       );
@@ -87,7 +89,11 @@ export default function Page({
     return (
       <div className="flex flex-col gap-4 p-4">
         {parsed.hasComments ? (
-          <Callout className="my-4 max-w-2xl" title="Comments will be removed" variant="warning">
+          <Callout
+            className="my-4 max-w-2xl"
+            title={t("Comments will be removed")}
+            variant="warning"
+          >
             This policy contains comments. Saving a change made in the visual editor rewrites the
             policy and drops them.
           </Callout>
@@ -105,24 +111,24 @@ export default function Page({
             The ACL file is used to define the access control rules for your network. You can find
             more information about the ACL file in the{" "}
             <Link external styled to="https://tailscale.com/kb/1018/acls">
-              Tailscale ACL guide
+              {t("Tailscale ACL guide")}
             </Link>{" "}
             and the{" "}
             <Link external styled to="https://headscale.net/stable/ref/acls/">
-              Headscale docs
+              {t("Headscale docs")}
             </Link>
             .
           </>
         }
-        title="Access Control List (ACL)"
+        title={t("Access Control List (ACL)")}
       />
       {!access ? (
-        <Callout className="my-4 max-w-2xl" title="ACL Policy restricted" variant="warning">
+        <Callout className="my-4 max-w-2xl" title={t("ACL Policy restricted")} variant="warning">
           You do not have the necessary permissions to edit the Access Control List policy. Please
           contact your administrator to request access or to make changes to the ACL policy.
         </Callout>
       ) : !writable ? (
-        <Callout className="my-4 max-w-2xl" title="Read-only ACL Policy" variant="error">
+        <Callout className="my-4 max-w-2xl" title={t("Read-only ACL Policy")} variant="error">
           The ACL policy mode is most likely set to <Code>file</Code> in your Headscale
           configuration. This means that the ACL file cannot be edited through the web interface. In
           order to resolve this, you'll need to set <Code>policy.mode</Code> to{" "}
@@ -130,11 +136,11 @@ export default function Page({
         </Callout>
       ) : undefined}
       {fetcher.data?.ok === false && (
-        <Callout className="my-4 max-w-2xl" title="Couldn't save the policy" variant="error">
+        <Callout className="my-4 max-w-2xl" title={t("Couldn't save the policy")} variant="error">
           {fetcher.data.errors.form ?? fetcher.data.errors.policy}
         </Callout>
       )}
-      <Tabs className="mb-4" label="ACL Editor" defaultValue="rules">
+      <Tabs className="mb-4" label={t("ACL Editor")} defaultValue="rules">
         <TabsList>
           <TabsTab value="rules">
             <div className="flex items-center gap-2">
@@ -151,7 +157,7 @@ export default function Page({
           <TabsTab value="edit">
             <div className="flex items-center gap-2">
               <Pencil className="p-1" />
-              <span>Edit file</span>
+              <span>{t("Edit file")}</span>
             </div>
           </TabsTab>
           <TabsTab value="diff">
