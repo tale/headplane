@@ -11,6 +11,8 @@ import Avatar from "~/components/avatar";
 import Link from "~/components/link";
 import LogoMark from "~/components/logo-mark";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "~/components/menu";
+import { useTranslation, type Message } from "~/i18n";
+import { languages } from "~/i18n/locale";
 import cn from "~/utils/cn";
 import type { ColorScheme } from "~/utils/color-scheme";
 
@@ -47,11 +49,12 @@ const colorSchemes = [
   { value: "dark", label: "Dark", icon: Moon },
 ] as const satisfies ReadonlyArray<{
   value: ColorScheme;
-  label: string;
+  label: Message;
   icon: typeof Monitor;
 }>;
 
 export default function Header({ user, access, configAvailable }: HeaderProps) {
+  const t = useTranslation();
   const submit = useSubmit();
   const navigate = useNavigate();
   const showTabs = access.ui;
@@ -88,7 +91,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                 prefetch="intent"
                 to={tab.to}
               >
-                {tab.label}
+                {t(tab.label)}
               </NavLink>
             ))}
           </nav>
@@ -97,7 +100,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
           {showTabs && (
             <Menu>
               <MenuTrigger className="text-muted hover:bg-hover hover:text-fg size-8 rounded-md md:hidden">
-                <MenuIcon aria-label="Navigation" className="size-4" />
+                <MenuIcon aria-label={t("Navigation")} className="size-4" />
               </MenuTrigger>
               <MenuContent align="end">
                 {visibleTabs.map((tab) => (
@@ -107,7 +110,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                         location.pathname.startsWith(tab.to) && "text-accent font-medium",
                       )}
                     >
-                      {tab.label}
+                      {t(tab.label)}
                     </span>
                   </MenuItem>
                 ))}
@@ -116,12 +119,12 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
           )}
           <Menu>
             <MenuTrigger className="text-muted hover:bg-hover hover:text-fg size-8 rounded-md">
-              <CircleQuestionMark aria-label="Help" className="size-4" />
+              <CircleQuestionMark aria-label={t("Help")} className="size-4" />
             </MenuTrigger>
             <MenuContent align="end">
               <MenuItem>
                 <Link external to="https://headplane.net">
-                  Docs
+                  {t("Docs")}
                 </Link>
               </MenuItem>
               <MenuItem>
@@ -131,7 +134,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
               </MenuItem>
               <MenuItem>
                 <Link external to="https://tailscale.com/download">
-                  Download
+                  {t("Download")}
                 </Link>
               </MenuItem>
             </MenuContent>
@@ -145,7 +148,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                 <div className="text-fg">
                   {user.subject === "api_key" ? (
                     <>
-                      <p className="font-semibold">API Key</p>
+                      <p className="font-semibold">{t("API Key")}</p>
                       <p>{user.name}</p>
                     </>
                   ) : (
@@ -156,6 +159,20 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                   )}
                 </div>
               </MenuItem>
+              <MenuSeparator />
+              {Object.entries(languages).map(([locale, name]) => (
+                <MenuItem
+                  key={locale}
+                  onClick={() =>
+                    submit({ locale }, { action: "/api/locale", method: "POST", navigate: false })
+                  }
+                >
+                  <span className="flex-1" lang={locale}>
+                    {name}
+                  </span>
+                  {rootRoute.loaderData?.locale === locale && <Check className="size-4" />}
+                </MenuItem>
+              ))}
               <MenuSeparator />
               {colorSchemes.map(({ value, label, icon: Icon }) => (
                 <MenuItem
@@ -169,7 +186,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                 >
                   <div className="flex items-center gap-x-2">
                     <Icon className="size-4" />
-                    <span className="flex-1">{label}</span>
+                    <span className="flex-1">{t(label)}</span>
                     {currentColorScheme === value && <Check className="size-4" />}
                   </div>
                 </MenuItem>
@@ -179,7 +196,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                 variant="danger"
                 onClick={() => submit({}, { action: "/logout", method: "POST" })}
               >
-                Logout
+                {t("Logout")}
               </MenuItem>
             </MenuContent>
           </Menu>

@@ -9,6 +9,7 @@ import {
   useHref,
 } from "react-router";
 
+import { getLocale } from "~/i18n/locale";
 import { LiveDataProvider } from "~/utils/live-data";
 import ToastProvider from "~/utils/toast-provider";
 
@@ -29,7 +30,7 @@ export const meta: MetaFunction = () => [
 
 export async function loader({ request }: Route.LoaderArgs) {
   const colorScheme = await getColorScheme(request);
-  return { colorScheme };
+  return { colorScheme, locale: await getLocale(request) };
 }
 
 export function Layout({ children }: { readonly children: React.ReactNode }) {
@@ -43,7 +44,7 @@ export function Layout({ children }: { readonly children: React.ReactNode }) {
   return (
     <LiveDataProvider>
       <html
-        lang="en"
+        lang={loaderData?.locale ?? "en"}
         className={
           loaderData?.colorScheme === "dark"
             ? "dark"

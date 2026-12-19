@@ -5,6 +5,7 @@ import Link from "~/components/link";
 import PageError from "~/components/page-error";
 import PageHeader from "~/components/page-header";
 import { Table, TableBody, TableHeader } from "~/components/table";
+import { useTranslation } from "~/i18n";
 import {
   appConfigContext,
   authContext,
@@ -188,6 +189,7 @@ export const action = userAction;
 export const clientAction = toastClientAction;
 
 export default function Page({ loaderData }: Route.ComponentProps) {
+  const t = useTranslation();
   return (
     <>
       <PageHeader
@@ -207,12 +209,12 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             <>
               People in your tailnet, managed locally.{" "}
               <Link external styled to="https://headscale.net/stable/ref/oidc">
-                Set up OIDC
+                {t("Set up OIDC")}
               </Link>
             </>
           )
         }
-        title="Users"
+        title={t("Users")}
       />
 
       {loaderData.apiError && (
@@ -222,19 +224,19 @@ export default function Page({ loaderData }: Route.ComponentProps) {
       )}
 
       <section>
-        <h2 className="mb-2 font-semibold">Headplane users</h2>
+        <h2 className="mb-2 font-semibold">{t("Headplane users")}</h2>
         {loaderData.headplaneUsers.length === 0 ? (
-          <p className="text-muted text-sm">No users have signed into Headplane yet.</p>
+          <p className="text-muted text-sm">{t("No users have signed into Headplane yet.")}</p>
         ) : (
           <Table>
             <thead>
               <tr>
-                <TableHeader>User</TableHeader>
-                <TableHeader>Role</TableHeader>
-                <TableHeader>Last login</TableHeader>
-                <TableHeader>Last seen</TableHeader>
+                <TableHeader>{t("User")}</TableHeader>
+                <TableHeader>{t("Role")}</TableHeader>
+                <TableHeader>{t("Last login")}</TableHeader>
+                <TableHeader>{t("Last seen")}</TableHeader>
                 <TableHeader className="w-12">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t("Actions")}</span>
                 </TableHeader>
               </tr>
             </thead>
@@ -258,18 +260,20 @@ export default function Page({ loaderData }: Route.ComponentProps) {
 
       {!loaderData.apiError && loaderData.unlinkedHeadscaleUsers.length > 0 && (
         <section className="mt-10">
-          <h2 className="font-semibold">Unlinked Headscale users</h2>
+          <h2 className="font-semibold">{t("Unlinked Headscale users")}</h2>
           <p className="text-muted mb-2 text-sm">
-            These Headscale users have no Headplane account, so Headplane can't manage their access.
+            {t(
+              "These Headscale users have no Headplane account, so Headplane can't manage their access.",
+            )}
           </p>
           <Table>
             <thead>
               <tr>
-                <TableHeader>User</TableHeader>
-                <TableHeader>Created</TableHeader>
-                <TableHeader>Last seen</TableHeader>
+                <TableHeader>{t("User")}</TableHeader>
+                <TableHeader>{t("Created")}</TableHeader>
+                <TableHeader>{t("Last seen")}</TableHeader>
                 <TableHeader className="w-12">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t("Actions")}</span>
                 </TableHeader>
               </tr>
             </thead>

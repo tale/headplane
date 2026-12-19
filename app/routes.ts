@@ -7,6 +7,7 @@ export default [
   // API Routes
   ...prefix("/api", [
     route("/info", "routes/util/info.ts"),
+    route("/locale", "routes/util/locale.ts"),
     route("/color-scheme", "routes/util/color-scheme.ts"),
   ]),
   ...prefix("/events", [route("/live", "routes/util/live.ts")]),

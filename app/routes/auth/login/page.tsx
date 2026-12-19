@@ -6,6 +6,7 @@ import Callout from "~/components/callout";
 import Code from "~/components/code";
 import Input from "~/components/input";
 import Link from "~/components/link";
+import { useTranslation } from "~/i18n";
 import { appConfigContext, authContext, jwtAuthContext, oidcContext } from "~/server/context";
 import type { OidcError, OidcService } from "~/server/oidc/provider";
 import { useLiveData } from "~/utils/live-data";
@@ -86,6 +87,7 @@ function logLoginOidcError(context: string, error: OidcError): void {
 }
 
 export default function Page({ loaderData, actionData }: Route.ComponentProps) {
+  const t = useTranslation();
   const {
     isApiKeyLoginEnabled,
     isCookieSecureEnabled,
@@ -150,13 +152,13 @@ export default function Page({ loaderData, actionData }: Route.ComponentProps) {
     <Callout className="mb-6" title="Sign-in won't work over HTTP" variant="error">
       Headplane is set to use secure cookies, but this page was loaded over an insecure connection.{" "}
       <Link external styled to="https://headplane.net/troubleshooting#signing-in-does-nothing">
-        Docs
+        {t("Docs")}
       </Link>
     </Callout>
   ) : undefined;
 
   return (
-    <Shell title="Sign in to Headplane">
+    <Shell title={t("Sign in to Headplane")}>
       {notice}
       {isOidcConnectorEnabled && (
         <>
@@ -166,12 +168,12 @@ export default function Page({ loaderData, actionData }: Route.ComponentProps) {
             render={<RouterLink prefetch="none" reloadDocument to="/oidc/start" />}
             variant="primary"
           >
-            Continue with SSO
+            {t("Continue with SSO")}
           </Button>
           {isApiKeyLoginEnabled && (
             <div className="text-muted my-6 flex items-center gap-3 text-xs">
               <span className="bg-line h-px flex-1" />
-              or
+              {t("or")}
               <span className="bg-line h-px flex-1" />
             </div>
           )}
@@ -183,7 +185,7 @@ export default function Page({ loaderData, actionData }: Route.ComponentProps) {
             autoComplete="current-password"
             errorMessage={actionData?.success === false ? actionData.message : undefined}
             invalid={actionData?.success === false}
-            label="API key"
+            label={t("API key")}
             labelTooltip={
               <>
                 Create one by running{" "}
@@ -202,7 +204,7 @@ export default function Page({ loaderData, actionData }: Route.ComponentProps) {
             type="submit"
             variant={isOidcConnectorEnabled ? "secondary" : "primary"}
           >
-            Sign in with API key
+            {t("Sign in with API key")}
           </Button>
         </Form>
       )}
