@@ -93,6 +93,11 @@ function mapRoleToName(role: string) {
         name: "Viewer",
         desc: "Can view machines, users, and generate their own auth keys.",
       };
+    case "personal":
+      return {
+        name: "Personal self-service",
+        desc: "Can view their own account and devices and manage their own auth keys.",
+      };
     case "member":
       return {
         name: "Member",

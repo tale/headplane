@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useHref, useRevalidator } from "react-router";
+import { useHref, useMatch, useRevalidator } from "react-router";
 
 const LiveDataContext = createContext({
   paused: false,
@@ -26,6 +26,7 @@ interface ChangedEvent {
 
 export function LiveDataProvider({ children }: LiveDataProps) {
   const revalidator = useRevalidator();
+  const personal = useMatch("/personal") !== null;
   const liveUrl = useHref("/events/live");
   const [paused, setPaused] = useState(false);
 
@@ -49,7 +50,7 @@ export function LiveDataProvider({ children }: LiveDataProps) {
 
   // SSE connection
   useEffect(() => {
-    if (paused) {
+    if (paused || personal) {
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
         eventSourceRef.current = null;
@@ -112,7 +113,7 @@ export function LiveDataProvider({ children }: LiveDataProps) {
         reconnectTimer.current = null;
       }
     };
-  }, [paused, revalidateIfIdle, liveUrl]);
+  }, [paused, personal, revalidateIfIdle, liveUrl]);
 
   // If the tab becomes visible and is marked dirty, revalidate
   useEffect(() => {

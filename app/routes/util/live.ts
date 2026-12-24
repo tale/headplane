@@ -13,7 +13,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   let api;
   try {
     ({ api } = await getRequestApi(request));
-  } catch {
+  } catch (error) {
+    if (error instanceof Response && error.status === 403) throw error;
     // A missing or expired session isn't a server error
     throw data("Unauthorized", { status: 401 });
   }

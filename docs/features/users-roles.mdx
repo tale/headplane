@@ -29,15 +29,16 @@ and auth keys are theirs.
 
 ## Roles
 
-| Role              | Can do                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| **Owner**         | Everything, including transferring ownership. There's exactly one owner.                       |
-| **Admin**         | Everything except transferring ownership.                                                      |
-| **Network Admin** | Manage ACLs, DNS and network settings, view machines and users, create auth keys.              |
-| **IT Admin**      | Manage machines, users, settings and sign-in restrictions. View, but not change, ACLs and DNS. |
-| **Auditor**       | View everything, and create auth keys for themselves.                                          |
-| **Viewer**        | View machines and users, and create auth keys for themselves.                                  |
-| **Member**        | No access to the dashboard. They see a home page that helps them connect their devices.        |
+| Role                      | Can do                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
+| **Owner**                 | Everything, including transferring ownership. There's exactly one owner.                        |
+| **Admin**                 | Everything except transferring ownership.                                                       |
+| **Network Admin**         | Manage ACLs, DNS and network settings, view machines and users, create auth keys.               |
+| **IT Admin**              | Manage machines, users, settings and sign-in restrictions. View, but not change, ACLs and DNS.  |
+| **Auditor**               | View everything, and create auth keys for themselves.                                           |
+| **Viewer**                | View machines and users, and create auth keys for themselves.                                   |
+| **Personal self-service** | View their own account and untagged devices, and create or expire their own untagged auth keys. |
+| **Member**                | No access to the dashboard. They see a home page that helps them connect their devices.         |
 
 <Figure
   alt="A member's home page"
@@ -61,6 +62,19 @@ the identity provider. See [Roles from the identity provider](/features/sso#role
 
 Signing in with a Headscale API key grants full access, with no role. See
 [API keys](/configuration/api-keys).
+
+## Personal self-service
+
+Set `oidc.default_role: personal` to give new SSO users the personal page when
+they sign in. Assign the role to existing users from the **Users** page. The
+first account still becomes Owner.
+
+Headplane and Headscale must use the same OIDC issuer and subject for each
+user. Users sign in through SSO in a Tailscale client to join their first
+device and establish that identity in Headscale. The personal page uses the
+verified issuer and subject to find the account and its own devices and keys.
+It shows the full value of a new key once. Global pages and data endpoints
+require a role with dashboard permissions.
 
 ## Linking to Headscale users
 

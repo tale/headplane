@@ -13,7 +13,7 @@ import { loadHeadscaleConfig } from "./headscale/config-loader";
 import { createLiveStore, nodesResource, usersResource } from "./headscale/live-store";
 import { type AgentManager, createAgentManager } from "./hp-agent";
 import { createOidcService, type OidcService } from "./oidc/provider";
-import { createAuthService, type Principal } from "./web/auth";
+import { createAuthService, isPersonalPrincipal, type Principal } from "./web/auth";
 import { createJwtAuthService, type JwtAuthService } from "./web/jwt-auth";
 
 export type AppContext = Awaited<ReturnType<typeof createAppContext>>;
@@ -98,6 +98,10 @@ export async function createAppContext(config: HeadplaneConfig) {
     request: Request,
   ): Promise<{ principal: Principal; api: HeadscaleClient }> {
     const principal = await auth.require(request);
+    if (isPersonalPrincipal(principal)) {
+      // Personal routes use their own scoped access to Headscale.
+      throw new Response("Forbidden", { status: 403 });
+    }
     const apiKey = auth.getHeadscaleApiKey(principal);
     return { principal, api: headscale.client(apiKey) };
   }

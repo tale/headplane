@@ -17,7 +17,7 @@ import {
   requestApiContext,
 } from "~/server/context";
 import { usersResource } from "~/server/headscale/live-store";
-import { isUserPrincipal } from "~/server/web/auth";
+import { isPersonalPrincipal, isUserPrincipal } from "~/server/web/auth";
 import { autoLink } from "~/server/web/link";
 import { Capabilities } from "~/server/web/roles";
 
@@ -35,6 +35,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   } catch {
     return redirect("/login");
   }
+
+  if (isPersonalPrincipal(principal)) return redirect("/personal");
 
   // API key sessions always have dashboard access.
   if (!isUserPrincipal(principal)) {

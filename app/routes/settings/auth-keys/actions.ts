@@ -7,7 +7,7 @@ import { Capabilities } from "~/server/web/roles";
 import { list, ok } from "~/utils/form";
 
 const id = v.pipe(v.string(), v.minLength(1));
-const switchValue = v.pipe(
+export const switchValue = v.pipe(
   v.optional(v.string(), ""),
   v.transform((value) => value === "on"),
 );
@@ -16,7 +16,7 @@ const switchValue = v.pipe(
 // a plain integer (locale grouping, unit suffixes) is malformed. Parsing it
 // leniently gives an Invalid Date or, for dot-grouping locales, a silently
 // truncated expiry.
-const expiryDays = v.pipe(
+export const expiryDays = v.pipe(
   v.string(),
   v.trim(),
   v.regex(/^\d+$/, "Enter a whole number of days."),

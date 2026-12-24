@@ -1,13 +1,15 @@
-import { NavLink, Outlet } from "react-router";
+import { data, NavLink, Outlet } from "react-router";
 
 import PageHeader from "~/components/page-header";
 import { authContext, headscaleConfigContext } from "~/server/context";
+import { isPersonalPrincipal } from "~/server/web/auth";
 import cn from "~/utils/cn";
 
 import type { Route } from "./+types/layout";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
-  await context.get(authContext).require(request);
+  const principal = await context.get(authContext).require(request);
+  if (isPersonalPrincipal(principal)) throw data("Forbidden", { status: 403 });
   const headscaleConfig = context.get(headscaleConfigContext);
 
   return {

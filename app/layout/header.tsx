@@ -22,7 +22,7 @@ export interface HeaderProps {
     username?: string;
     picture?: string;
   };
-  access: {
+  access?: {
     ui: boolean;
     machines: boolean;
     dns: boolean;
@@ -30,7 +30,7 @@ export interface HeaderProps {
     policy: boolean;
     settings: boolean;
   };
-  configAvailable: boolean;
+  configAvailable?: boolean;
 }
 
 const tabs = [
@@ -54,7 +54,7 @@ const colorSchemes = [
 export default function Header({ user, access, configAvailable }: HeaderProps) {
   const submit = useSubmit();
   const navigate = useNavigate();
-  const showTabs = access.ui;
+  const showTabs = access?.ui;
   const rootRoute = useRoute("root");
   const currentColorScheme: ColorScheme = rootRoute?.loaderData?.colorScheme ?? "system";
   // useLocation returns the path with the basename already stripped, which is
@@ -63,7 +63,8 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
   const location = useLocation();
   const returnTo = location.pathname + location.search;
   const visibleTabs = tabs.filter(
-    (tab) => access[tab.key] && ((tab.key !== "dns" && tab.key !== "settings") || configAvailable),
+    (tab) =>
+      access?.[tab.key] && ((tab.key !== "dns" && tab.key !== "settings") || configAvailable),
   );
 
   return (

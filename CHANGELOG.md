@@ -13,6 +13,8 @@
 
 ## Changes
 
+- A personal self-service role lets OIDC users see their own account and untagged devices and create or expire their own untagged auth keys. After creating a key, copy the complete Tailscale login command in one click.
+
 - Headplane can be served under a path other than `/admin` by setting `server.base_path`, without building it from source (closes [#637](https://github.com/tale/headplane/issues/637)).
 - Headplane has a new color palette built from its logo: warm greys, black primary buttons, and a muted blue that marks links, focus, and the current page. Dark mode now separates the page, menus, and dialogs by shade so overlays stand out, and secondary text is easier to read in both themes (via [#651](https://github.com/tale/headplane/issues/651)).
 - Dialogs can now be closed by clicking outside them, except the ones that confirm a destructive action like removing a machine.
@@ -41,6 +43,8 @@
 - `oidc.manage_url` sets where the provider link on the **Users** page goes, for providers whose user management lives somewhere other than the issuer.
 
 ## Fixes
+
+- The personal self-service page uses the same layout and controls as Headplane, and its auth key forms work behind HTTPS reverse proxies.
 
 - The agent no longer crashes when Headscale sends it a machine without an address, such as one whose stored address is outside Headscale's current prefixes. It skips that machine and keeps syncing the rest (closes [#728](https://github.com/tale/headplane/issues/728)).
 - The agent now trusts the same extra certificate authorities as Headplane, from `NODE_EXTRA_CA_CERTS` and `headscale.tls_cert_path`, so it can connect to a Headscale that uses a private CA. Public certificates stay trusted (closes [#706](https://github.com/tale/headplane/issues/706)).

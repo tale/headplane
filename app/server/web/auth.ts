@@ -40,6 +40,12 @@ export type UserPrincipal = {
   };
 };
 
+export function isPersonalPrincipal(
+  principal: Principal,
+): principal is UserPrincipal & { user: { role: "personal" } } {
+  return principal.kind !== "api_key" && principal.user.role === "personal";
+}
+
 interface ProxyAuthOptions {
   enabled: boolean;
   allowedCidrs?: string[];

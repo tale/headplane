@@ -110,7 +110,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       isHealthy,
       user,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof Response && error.status === 403) throw error;
     return redirect("/login", {
       headers: {
         "Set-Cookie": await auth.destroySession(request),

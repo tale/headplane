@@ -35,11 +35,11 @@ export async function loader({ request, params, context, url }: Route.LoaderArgs
   const getRequestApi = context.get(requestApiContext);
   const compatibilityWarning = getBrowserSSHCompatibilityWarning(headscale.version);
 
+  const { principal, api } = await getRequestApi(request);
   if (agents.state !== "enabled") {
     throw data(sshErrors.agent_required, 400);
   }
 
-  const { principal, api } = await getRequestApi(request);
   if (principal.kind === "api_key") {
     throw data(sshErrors.oidc_required, 403);
   }

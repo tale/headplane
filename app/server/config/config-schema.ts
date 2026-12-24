@@ -32,6 +32,7 @@ function normalizeStringArray(values: string[]): string[] {
 }
 
 const assignableRole = '"admin" | "network_admin" | "it_admin" | "auditor" | "viewer" | "member"';
+const oidcAssignableRole = `${assignableRole} | "personal"`;
 
 // Segments of unreserved URL characters, no "." or "..", no trailing slash.
 const basePath = type(/^(\/(?!\.\.?(\/|$))[\w.~-]+)+$/).describe(
@@ -181,7 +182,7 @@ const oidcConfig = type({
   disable_api_key_login: "boolean = false",
   scope: 'string = "openid email profile"',
   subject_claims: type("string[]").pipe(normalizeStringArray).optional(),
-  default_role: `${assignableRole} = "member"`,
+  default_role: `${oidcAssignableRole} = "member"`,
   role_claim: "string?",
   allow_weak_rsa_keys: "boolean = false",
   profile_picture_source: '"oidc" | "gravatar" = "oidc"',
@@ -212,7 +213,7 @@ const partialOidcConfig = type({
   disable_api_key_login: "boolean?",
   scope: "string?",
   subject_claims: type("string[]").pipe(normalizeStringArray).optional(),
-  default_role: `${assignableRole}?`,
+  default_role: `${oidcAssignableRole}?`,
   role_claim: "string?",
   allow_weak_rsa_keys: "boolean?",
   extra_params: "Record<string, string>?",

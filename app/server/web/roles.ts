@@ -17,6 +17,7 @@ export const Capabilities = {
   use_tags: 1 << 13,
   write_tailnet: 1 << 14,
   owner: 1 << 15,
+  personal_access: 1 << 17,
 } as const;
 
 export const Roles = {
@@ -95,6 +96,8 @@ export const Roles = {
     Capabilities.read_machines |
     Capabilities.read_users |
     Capabilities.generate_own_authkeys,
+
+  personal: Capabilities.personal_access,
 
   // No access — user exists but has not been granted any role
   member: 0,

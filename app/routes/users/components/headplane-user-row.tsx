@@ -101,6 +101,8 @@ function mapRoleToName(role: Role) {
       return "Auditor";
     case "viewer":
       return "Viewer";
+    case "personal":
+      return "Personal self-service";
     case "member":
       return "Member";
     default:

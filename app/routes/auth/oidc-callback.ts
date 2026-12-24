@@ -111,24 +111,27 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
   );
 
   let isLinked = false;
-  try {
-    const hsApi = headscale.client(headscaleApiKey!);
-    const [hsUsers, claimed] = await Promise.all([
-      hsApi.users.list(),
-      auth.claimedHeadscaleUserIds(),
-    ]);
+  const personal = (await auth.roleForSubject(identity.subject)) === "personal";
+  if (!personal) {
+    try {
+      const hsApi = headscale.client(headscaleApiKey!);
+      const [hsUsers, claimed] = await Promise.all([
+        hsApi.users.list(),
+        auth.claimedHeadscaleUserIds(),
+      ]);
 
-    const unclaimed = hsUsers.filter((u) => !claimed.has(u.id));
-    const hsUser = findHeadscaleUserBySubject(unclaimed, identity.subject, identity.email);
-    if (hsUser) {
-      isLinked = await auth.linkHeadscaleUser(userId, hsUser.id);
+      const unclaimed = hsUsers.filter((u) => !claimed.has(u.id));
+      const hsUser = findHeadscaleUserBySubject(unclaimed, identity.subject, identity.email);
+      if (hsUser) {
+        isLinked = await auth.linkHeadscaleUser(userId, hsUser.id);
+      }
+    } catch (error) {
+      log.warn(
+        "auth",
+        "Failed to link Headscale user: %s",
+        headscaleErrorMessage(error) ?? String(error),
+      );
     }
-  } catch (error) {
-    log.warn(
-      "auth",
-      "Failed to link Headscale user: %s",
-      headscaleErrorMessage(error) ?? String(error),
-    );
   }
 
   // Only persist the id_token when RP-initiated logout is enabled — otherwise
@@ -149,5 +152,5 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
     ),
   );
 
-  return redirect(isLinked ? "/" : "/link", { headers });
+  return redirect(personal ? "/personal" : isLinked ? "/" : "/link", { headers });
 }

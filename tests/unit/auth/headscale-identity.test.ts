@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 
 import type { Principal } from "~/server/web/auth";
-import { findHeadscaleUserBySubject, ownsHeadscaleUser } from "~/server/web/headscale-identity";
+import {
+  findHeadscaleUserBySubject,
+  matchesOidcIdentity,
+  ownsHeadscaleUser,
+} from "~/server/web/headscale-identity";
 import type { User } from "~/types/User";
 
 function makeUser(overrides: Partial<User> = {}): User {
@@ -102,5 +106,28 @@ describe("findHeadscaleUserBySubject", () => {
     expect(findHeadscaleUserBySubject([oidcUser, otherOidc], "sub-2", "alice@example.com")).toBe(
       otherOidc,
     );
+  });
+});
+
+describe("matchesOidcIdentity", () => {
+  const user = makeUser({ provider: "oidc", providerId: "https://idp.example.com/tenant/a%7Cb" });
+
+  test("requires the complete issuer and subject", () => {
+    expect(matchesOidcIdentity(user, "https://idp.example.com/tenant/", "a|b")).toBe(true);
+    expect(matchesOidcIdentity(user, "https://idp.example.com", "a|b")).toBe(false);
+    expect(matchesOidcIdentity(user, "https://idp.example.com/tenant", "b")).toBe(false);
+    expect(
+      matchesOidcIdentity({ ...user, provider: "local" }, "https://idp.example.com/tenant", "a|b"),
+    ).toBe(false);
+  });
+
+  test("rejects malformed provider IDs", () => {
+    expect(
+      matchesOidcIdentity(
+        { ...user, providerId: "https://idp.example.com/tenant/%GG" },
+        "https://idp.example.com/tenant",
+        "%GG",
+      ),
+    ).toBe(false);
   });
 });
