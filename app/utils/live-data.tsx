@@ -7,11 +7,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { useHref, useMatch, useRevalidator } from "react-router";
+import { useHref, useMatch, useRevalidator, useRouteLoaderData } from "react-router";
 
-const LiveDataContext = createContext({
+const LiveDataContext = createContext<{ paused: boolean; setPaused: (paused: boolean) => void }>({
   paused: false,
-  setPaused: (_: boolean) => {},
+  setPaused: () => {},
 });
 
 interface LiveDataProps {
@@ -26,7 +26,8 @@ interface ChangedEvent {
 
 export function LiveDataProvider({ children }: LiveDataProps) {
   const revalidator = useRevalidator();
-  const personal = useMatch("/personal") !== null;
+  const layout = useRouteLoaderData<{ scoped: boolean }>("layout/app");
+  const personal = useMatch("/personal") !== null || layout?.scoped === true;
   const liveUrl = useHref("/events/live");
   const [paused, setPaused] = useState(false);
 

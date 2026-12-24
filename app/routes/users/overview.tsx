@@ -8,14 +8,20 @@ import { Table, TableBody, TableHeader } from "~/components/table";
 import {
   appConfigContext,
   authContext,
+  dbContext,
   headscaleConfigContext,
   headscaleLiveStoreContext,
   requestApiContext,
 } from "~/server/context";
+import { customRoles } from "~/server/db/schema";
 import { nodesResource, usersResource } from "~/server/headscale/live-store";
-import { isUserPrincipal } from "~/server/web/auth";
-import { Capabilities, Roles } from "~/server/web/roles";
-import type { Role } from "~/server/web/roles";
+import {
+  canDelegate,
+  delegationLimit,
+  isUserPrincipal,
+  supportsScopedRoles,
+} from "~/server/web/auth";
+import { Capabilities, isBuiltInRole, mapRoleToName, Roles, type RoleId } from "~/server/web/roles";
 import type { Machine, User } from "~/types";
 import { groupsForUser, parsePolicy } from "~/utils/acl-policy";
 import log from "~/utils/log";
@@ -31,9 +37,12 @@ import { userAction } from "./user-actions";
 export interface HeadplaneUserData {
   id: string;
   sub: string;
+  supportsScopedRoles: boolean;
+  canAssignRole: boolean;
   name: string | null;
   email: string | null;
-  role: Role;
+  role: RoleId;
+  customRoleName?: string;
   headscaleUserId: string | null;
   createdAt: Date | null;
   lastLoginAt: Date | null;
@@ -60,7 +69,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const writablePermission = auth.can(principal, Capabilities.write_users);
 
   // Primary data: Headplane users from the database (always available)
-  const hpUsers = await auth.listUsers();
+  const db = context.get(dbContext);
+  const [hpUsers, roleOptions] = await Promise.all([
+    auth.listUsers(),
+    db.select().from(customRoles),
+  ]);
+  const limit = delegationLimit(principal);
+  const customGrants = new Map(roleOptions.map(({ id, permissions }) => [id, permissions]));
+  const roleNames = new Map(roleOptions.map(({ id, name }) => [id, name]));
 
   // Secondary data: Headscale API (may fail)
   let apiUsers: User[] = [];
@@ -128,9 +144,15 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       return {
         id: hp.id,
         sub: hp.sub,
+        supportsScopedRoles: supportsScopedRoles(hp.sub),
+        canAssignRole:
+          writablePermission &&
+          (!isUserPrincipal(principal) || principal.user.id !== hp.id) &&
+          canDelegate(hp.role, limit, customGrants.get(hp.role)),
         name: hp.name,
         email: hp.email,
-        role: (hp.role in Roles ? hp.role : "member") as Role,
+        role: isBuiltInRole(hp.role) || roleNames.has(hp.role) ? (hp.role as RoleId) : "member",
+        customRoleName: roleNames.get(hp.role),
         headscaleUserId: hp.headscale_user_id,
         createdAt: hp.created_at,
         lastLoginAt: hp.last_login_at,
@@ -168,6 +190,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   return {
     writable: writablePermission,
+    roleOptions: writablePermission
+      ? [
+          ...roleOptions
+            .filter(({ id, permissions }) => canDelegate(id, limit, permissions))
+            .map(({ id, name }) => ({ id, name })),
+          ...Object.keys(Roles)
+            .filter(isBuiltInRole)
+            .filter((id) => canDelegate(id, limit))
+            .map((id) => ({ id, name: mapRoleToName(id) })),
+        ]
+      : [],
     canEditGroups:
       writablePermission && auth.can(principal, Capabilities.write_policy) && policyWritable,
     policyGroups,
@@ -192,7 +225,14 @@ export default function Page({ loaderData }: Route.ComponentProps) {
     <>
       <PageHeader
         actions={
-          <CreateUser isDisabled={!loaderData.writable} isOidc={loaderData.oidc !== undefined} />
+          <div className="flex items-center gap-3">
+            {loaderData.writable && (
+              <Link className="text-accent text-sm hover:underline" to="/users/roles">
+                Custom roles
+              </Link>
+            )}
+            <CreateUser isDisabled={!loaderData.writable} isOidc={loaderData.oidc !== undefined} />
+          </div>
         }
         description={
           loaderData.oidc ? (
@@ -242,6 +282,14 @@ export default function Page({ loaderData }: Route.ComponentProps) {
               {loaderData.headplaneUsers.map((user) => (
                 <HeadplaneUserRow
                   canEditGroups={loaderData.canEditGroups}
+                  canAssignRole={user.canAssignRole}
+                  roleOptions={
+                    user.supportsScopedRoles
+                      ? loaderData.roleOptions
+                      : loaderData.roleOptions.filter(
+                          ({ id }) => isBuiltInRole(id) && id !== "personal",
+                        )
+                  }
                   isSelf={user.id === loaderData.currentUserId}
                   isOwner={loaderData.isOwner}
                   key={user.id}

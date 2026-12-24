@@ -1,7 +1,7 @@
 import Avatar from "~/components/avatar";
 import Chip from "~/components/chip";
 import { TableCell } from "~/components/table";
-import type { Role } from "~/server/web/roles";
+import { mapRoleToName } from "~/server/web/roles";
 import cn from "~/utils/cn";
 import { formatTimeDelta } from "~/utils/time";
 
@@ -15,6 +15,8 @@ interface HeadplaneUserRowProps {
   isSelf?: boolean;
   isOwner?: boolean;
   canEditGroups?: boolean;
+  canAssignRole: boolean;
+  roleOptions: { id: string; name: string }[];
   policyGroups?: string[];
   policyHasComments?: boolean;
 }
@@ -25,6 +27,8 @@ export default function HeadplaneUserRow({
   isSelf,
   isOwner,
   canEditGroups,
+  canAssignRole,
+  roleOptions,
   policyGroups,
   policyHasComments,
 }: HeadplaneUserRowProps) {
@@ -57,7 +61,7 @@ export default function HeadplaneUserRow({
         </div>
       </TableCell>
       <TableCell className={cn(user.role === "member" && "text-muted")}>
-        {mapRoleToName(user.role)}
+        {user.customRoleName ?? mapRoleToName(user.role)}
       </TableCell>
       <TableCell className="text-muted whitespace-nowrap">
         {user.lastLoginAt ? (
@@ -74,6 +78,8 @@ export default function HeadplaneUserRow({
       <TableCell className="w-12 text-right align-middle">
         <MenuOptions
           canEditGroups={canEditGroups}
+          canAssignRole={canAssignRole}
+          roleOptions={roleOptions}
           currentLink={user.headscaleUserId ?? undefined}
           headscaleUsers={headscaleUsers}
           isOwner={isOwner}
@@ -85,27 +91,4 @@ export default function HeadplaneUserRow({
       </TableCell>
     </tr>
   );
-}
-
-function mapRoleToName(role: Role) {
-  switch (role) {
-    case "owner":
-      return "Owner";
-    case "admin":
-      return "Admin";
-    case "network_admin":
-      return "Network Admin";
-    case "it_admin":
-      return "IT Admin";
-    case "auditor":
-      return "Auditor";
-    case "viewer":
-      return "Viewer";
-    case "personal":
-      return "Personal self-service";
-    case "member":
-      return "Member";
-    default:
-      return "Unknown";
-  }
 }

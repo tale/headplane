@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chmod, copyFile, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -145,13 +146,20 @@ for (const version of testedVersions()) {
       const { syncedAt } = await waitForSync(agent);
       const node = await harness.expectSettled(agent, 1);
 
-      harness.signalAgent("SIGSTOP");
+      const pid = harness.signalAgent("SIGSTOP");
+      // SIGSTOP can return before all agent threads have stopped servicing stdin.
+      await vi.waitFor(() => {
+        const status = execFileSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" });
+        expect(status.trim()).toMatch(/^T/);
+      });
+
       await syncWithin(agent, SYNC_DEADLINE_MS);
-      expect(agent.lastSync().error).toBeTruthy();
+      expect(agent.lastSync().error).toBe("The agent didn't answer in time");
 
       await waitForNextSync(agent, syncedAt!);
 
       const after = await harness.expectSettled(agent, 1);
+      expect(agentPids()).not.toContain(pid);
       expect(after.id).toBe(node.id);
     });
 

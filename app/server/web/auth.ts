@@ -9,9 +9,19 @@ import { ulid } from "ulidx";
 import type { Machine } from "~/types";
 import log from "~/utils/log";
 
-import { type HeadplaneUser, authSessions, users } from "../db/schema";
+import { type HeadplaneUser, authSessions, customRoles, users } from "../db/schema";
 import type { JwtAuthService } from "./jwt-auth";
-import { Capabilities, type Role, Roles, capsForRole } from "./roles";
+import {
+  Capabilities,
+  type CustomRoleId,
+  type Role,
+  type RoleId,
+  capsForRole,
+  isBuiltInRole,
+  isCustomRoleId,
+  roleTemplate,
+} from "./roles";
+import { covers, allows, personalGrants, type Grants } from "./scopes";
 
 export type Principal =
   | {
@@ -29,7 +39,8 @@ export type UserPrincipal = {
   user: {
     id: string;
     subject: string;
-    role: Role;
+    role: RoleId;
+    customPermissions?: Grants;
     headscaleUserId: string | undefined;
   };
   profile: {
@@ -40,10 +51,47 @@ export type UserPrincipal = {
   };
 };
 
+export function grantsFor(principal: Principal): Grants {
+  if (principal.kind !== "oidc") return {};
+  if (principal.user.role === "personal") return personalGrants;
+  return isCustomRoleId(principal.user.role) ? (principal.user.customPermissions ?? {}) : {};
+}
+
+export function delegationLimit(principal: Principal): Grants | undefined {
+  if (isPersonalPrincipal(principal)) return grantsFor(principal);
+  if (principal.kind !== "api_key" && principal.user.role === "it_admin")
+    return roleTemplate("it_admin");
+  return undefined;
+}
+
+export function supportsScopedRoles(subject: string) {
+  return !subject.startsWith("jwt:") && !subject.startsWith("proxy:");
+}
+
+export function canDelegate(role: string, limit?: Grants, permissions?: Grants) {
+  if (isCustomRoleId(role)) return !!permissions && (!limit || covers(limit, permissions));
+  if (!isBuiltInRole(role) || role === "owner") return false;
+  if (!limit) return true;
+  // IT Admin is the only delegated built-in role with user administration.
+  // Templates omit some dashboard capabilities, so allow known roles only.
+  return (
+    ["it_admin", "auditor", "viewer", "personal", "member"].includes(role) &&
+    covers(limit, roleTemplate(role))
+  );
+}
+
+function builtInRole(role: string): Role {
+  return isBuiltInRole(role) ? role : "member";
+}
+
+export function isPersonalRole(role: RoleId): role is "personal" | CustomRoleId {
+  return role === "personal" || isCustomRoleId(role);
+}
+
 export function isPersonalPrincipal(
   principal: Principal,
-): principal is UserPrincipal & { user: { role: "personal" } } {
-  return principal.kind !== "api_key" && principal.user.role === "personal";
+): principal is UserPrincipal & { user: { role: "personal" | CustomRoleId } } {
+  return isUserPrincipal(principal) && isPersonalRole(principal.user.role);
 }
 
 interface ProxyAuthOptions {
@@ -115,10 +163,10 @@ export interface AuthService {
   unlinkHeadscaleUser(userId: string): Promise<void>;
   listUsers(): Promise<HeadplaneUser[]>;
   claimedHeadscaleUserIds(): Promise<Set<string>>;
-  roleForSubject(subject: string): Promise<Role | undefined>;
-  roleForHeadscaleUser(headscaleUserId: string): Promise<Role | undefined>;
+  roleForSubject(subject: string): Promise<RoleId | undefined>;
+  roleForHeadscaleUser(headscaleUserId: string): Promise<RoleId | undefined>;
   transferOwnership(currentOwnerUserId: string, newOwnerUserId: string): Promise<boolean>;
-  reassignUser(userId: string, role: Role): Promise<boolean>;
+  reassignUser(userId: string, role: string, limit?: Grants): Promise<boolean>;
   pruneExpiredSessions(): Promise<void>;
   start(): void;
   stop(): void;
@@ -371,13 +419,21 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
       username?: string;
     };
   }): Promise<UserPrincipal> {
-    const [user] = await opts.db.select().from(users).where(eq(users.id, options.userId)).limit(1);
+    const [row] = await opts.db
+      .select({ user: users, permissions: customRoles.permissions })
+      .from(users)
+      .leftJoin(customRoles, eq(users.role, customRoles.id))
+      .where(eq(users.id, options.userId))
+      .limit(1);
 
-    if (!user) {
+    if (!row) {
       throw new Error("User record not found");
     }
 
-    const role = (user.role in Roles ? user.role : "member") as Role;
+    const { user, permissions } = row;
+    const assigned =
+      isCustomRoleId(user.role) && permissions !== null ? user.role : builtInRole(user.role);
+    const role = options.kind !== "oidc" && isPersonalRole(assigned) ? "member" : assigned;
     return {
       kind: options.kind,
       sessionId: options.sessionId,
@@ -386,6 +442,7 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
         id: user.id,
         subject: user.sub,
         role,
+        customPermissions: permissions ?? undefined,
         headscaleUserId: user.headscale_user_id ?? undefined,
       },
       profile: {
@@ -568,7 +625,16 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
       return true;
     }
 
-    const roleCaps = Roles[principal.user.role];
+    const role = principal.user.role;
+    if (isBuiltInRole(role)) return (capsForRole(role) & capabilities) === capabilities;
+    const grants = grantsFor(principal);
+    const roleCaps =
+      Capabilities.personal_access |
+      (allows(grants, "policy.read") ? Capabilities.read_policy : 0) |
+      (allows(grants, "policy.write") ? Capabilities.write_policy : 0) |
+      (allows(grants, "dns.read") ? Capabilities.read_network : 0) |
+      (allows(grants, "dns.write") ? Capabilities.write_network : 0) |
+      (allows(grants, "roles.manage") ? Capabilities.manage_roles : 0);
     return (capabilities & roleCaps) === capabilities;
   }
 
@@ -668,8 +734,13 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
           name: profile?.name,
           email: profile?.email,
           picture: profile?.picture ?? null,
-          ...(syncedRole && existing.role !== "owner"
-            ? { role: syncedRole, caps: capsForRole(syncedRole) }
+          ...(syncedRole
+            ? {
+                role: sql`CASE WHEN ${users.role} = 'owner'
+                  THEN ${users.role} ELSE ${syncedRole} END`,
+                caps: sql`CASE WHEN ${users.role} = 'owner'
+                  THEN ${users.caps} ELSE ${capsForRole(syncedRole)} END`,
+              }
             : {}),
           last_login_at: new Date(),
           updated_at: new Date(),
@@ -704,8 +775,8 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
   }
 
   function normalizeInitialRole(role: string | undefined): Exclude<Role, "owner"> | undefined {
-    if (role && role !== "owner" && role in Roles) {
-      return role as Exclude<Role, "owner">;
+    if (role && isBuiltInRole(role) && role !== "owner") {
+      return role;
     }
 
     return undefined;
@@ -753,17 +824,17 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
     return ids;
   }
 
-  async function roleForSubject(subject: string): Promise<Role | undefined> {
+  async function roleForSubject(subject: string): Promise<RoleId | undefined> {
     const [user] = await opts.db.select().from(users).where(eq(users.sub, subject)).limit(1);
 
     if (!user) {
       return;
     }
 
-    return (user.role in Roles ? user.role : "member") as Role;
+    return isCustomRoleId(user.role) ? user.role : builtInRole(user.role);
   }
 
-  async function roleForHeadscaleUser(headscaleUserId: string): Promise<Role | undefined> {
+  async function roleForHeadscaleUser(headscaleUserId: string): Promise<RoleId | undefined> {
     const [user] = await opts.db
       .select()
       .from(users)
@@ -774,7 +845,7 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
       return;
     }
 
-    return (user.role in Roles ? user.role : "member") as Role;
+    return isCustomRoleId(user.role) ? user.role : builtInRole(user.role);
   }
 
   async function transferOwnership(
@@ -818,18 +889,26 @@ export function createAuthService(opts: AuthServiceOptions): AuthService {
     return true;
   }
 
-  async function reassignUser(userId: string, role: Role): Promise<boolean> {
-    const [user] = await opts.db.select().from(users).where(eq(users.id, userId)).limit(1);
-    if (!user || user.role === "owner") {
-      return false;
-    }
+  async function reassignUser(userId: string, role: string, limit?: Grants): Promise<boolean> {
+    return opts.db.transaction((tx) => {
+      const target = tx.select().from(users).where(eq(users.id, userId)).get();
+      if (!target || target.role === "owner") return false;
+      if (!supportsScopedRoles(target.sub) && (role === "personal" || isCustomRoleId(role)))
+        return false;
 
-    await opts.db
-      .update(users)
-      .set({ role, caps: capsForRole(role), updated_at: new Date() })
-      .where(eq(users.id, userId));
-
-    return true;
+      function permitted(id: string) {
+        const grants = isCustomRoleId(id)
+          ? tx.select().from(customRoles).where(eq(customRoles.id, id)).get()?.permissions
+          : undefined;
+        return canDelegate(id, limit, grants);
+      }
+      if (!permitted(role) || (limit && !permitted(target.role))) return false;
+      tx.update(users)
+        .set({ role, caps: isBuiltInRole(role) ? capsForRole(role) : 0, updated_at: new Date() })
+        .where(eq(users.id, userId))
+        .run();
+      return true;
+    });
   }
 
   async function pruneExpiredSessions(): Promise<void> {

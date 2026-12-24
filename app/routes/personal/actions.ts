@@ -1,58 +1,123 @@
 import { data } from "react-router";
 import * as v from "valibot";
 
-import { appConfigContext } from "~/server/context";
-import { ActionError, createAction } from "~/server/web/actions";
+import { isDataWithApiError } from "~/server/headscale/api/error-client";
+import { ActionError, createAction, requireSameOrigin } from "~/server/web/actions";
+import { allows, type Permission } from "~/server/web/scopes";
 import { list, ok } from "~/utils/form";
 
+import { machineName } from "../machines/schemas";
 import { expiryDays, switchValue } from "../settings/auth-keys/actions";
-import { personalAccess } from "./access";
+import { ownsPersonalDevice, personalAccess } from "./access";
+
+const nodeId = v.pipe(v.string(), v.regex(/^\d+$/));
 
 const ownerFields = {
   user_id: v.optional(v.string()),
   tags: list(),
 };
 
-function requirePersonalKeyRequest(input: { user_id?: string; tags: string[] }, userId: string) {
-  if ((input.user_id !== undefined && input.user_id !== userId) || input.tags.length > 0) {
-    throw new ActionError("Only your own untagged auth keys can be managed here.", 403);
-  }
-}
-
 export const personalAction = createAction({
   async setup(args) {
-    const origin = args.request.headers.get("Origin");
-    const baseUrl = args.context.get(appConfigContext).server.base_url;
-    const requestOrigin = new URL(args.request.url).origin;
-    const canonicalOrigin = baseUrl ? new URL(baseUrl).origin : requestOrigin;
-    const fetchSite = args.request.headers.get("Sec-Fetch-Site");
-    // The HTTP runtime aligns Origin to the listener scheme after proxy TLS termination.
-    // Fetch Metadata preserves the browser’s original site relationship.
-    if (
-      (fetchSite !== null && fetchSite !== "same-origin") ||
-      (origin !== null && origin !== requestOrigin && origin !== canonicalOrigin)
-    ) {
-      throw new ActionError("Invalid request origin.", 403);
-    }
-    const { principal, api, user } = await personalAccess(args);
+    requireSameOrigin(args);
+    const { principal, api, user, grants } = await personalAccess(args);
     if (!user) {
       throw new ActionError(
         "Connect your first device with SSO to link your Headscale account.",
         403,
       );
     }
-    return { principal, api, user };
+    const userId = user.id;
+
+    function requireKeyOwner(
+      input: { user_id?: string; tags: string[] },
+      action: "keys.create" | "keys.expire",
+    ) {
+      const target = input.user_id ?? userId;
+      if (
+        !/^\d+$/.test(target) ||
+        input.tags.length ||
+        !allows(grants, action, target === userId)
+      ) {
+        throw new ActionError("You cannot manage keys for this account.", 403);
+      }
+      return target;
+    }
+    async function requireDevice(id: string, action: Permission) {
+      if (!grants[action]) throw new ActionError("You cannot perform this action.", 403);
+      const node = await api.nodes.get(id).catch((error: unknown) => {
+        if (isDataWithApiError(error) && error.data.statusCode === 404) {
+          throw new ActionError("Device not found.", 404);
+        }
+        throw error;
+      });
+      if (!allows(grants, action, ownsPersonalDevice(node, userId))) {
+        throw new ActionError("Device not found.", 404);
+      }
+      return node;
+    }
+
+    return { principal, api, requireKeyOwner, requireDevice };
   },
   intents: {
+    rename: {
+      fields: { node_id: nodeId, name: machineName },
+      async handler(input, { api, requireDevice }) {
+        await api.nodes.rename(
+          (await requireDevice(input.node_id, "devices.rename")).id,
+          input.name,
+        );
+        return ok("Device renamed");
+      },
+    },
+    expire_device: {
+      fields: { node_id: nodeId },
+      async handler(input, { api, requireDevice }) {
+        await api.nodes.expire((await requireDevice(input.node_id, "devices.expire")).id);
+        return ok("Device expired");
+      },
+    },
+    delete: {
+      fields: { node_id: nodeId },
+      async handler(input, { api, requireDevice }) {
+        await api.nodes.delete((await requireDevice(input.node_id, "devices.delete")).id);
+        return ok("Device removed");
+      },
+    },
+    update_tags: {
+      fields: { node_id: nodeId, tags: list() },
+      async handler(input, { api, requireDevice }) {
+        const node = await requireDevice(input.node_id, "devices.tags");
+        await api.nodes.setTags(node.id, input.tags);
+        return ok("Tags updated");
+      },
+    },
+    update_routes: {
+      fields: { node_id: nodeId, routes: list(), enabled: v.picklist(["true", "false"]) },
+      async handler(input, { api, requireDevice }) {
+        const node = await requireDevice(input.node_id, "devices.routes");
+        if (
+          input.enabled === "true" &&
+          input.routes.some((route) => !node.availableRoutes.includes(route))
+        )
+          throw new ActionError("Only advertised routes can be approved.");
+        const approved =
+          input.enabled === "true"
+            ? [...new Set([...node.approvedRoutes, ...input.routes])]
+            : node.approvedRoutes.filter((route) => !input.routes.includes(route));
+        await api.nodes.approveRoutes(node.id, approved);
+        return ok("Routes updated");
+      },
+    },
     create: {
       fields: { ...ownerFields, expiry: expiryDays, reusable: switchValue, ephemeral: switchValue },
-      async handler(input, { api, user }) {
-        requirePersonalKeyRequest(input, user.id);
+      async handler(input, { api, requireKeyOwner }) {
+        const userId = requireKeyOwner(input, "keys.create");
         const expiration = new Date();
         expiration.setDate(expiration.getDate() + input.expiry);
 
         const key = await api.preAuthKeys.create({
-          user: user.id,
+          user: userId,
           aclTags: null,
           ephemeral: input.ephemeral,
           reusable: input.reusable,
@@ -65,9 +130,8 @@ export const personalAction = createAction({
     },
     expire: {
       fields: { ...ownerFields, key_id: v.pipe(v.string(), v.minLength(1)) },
-      async handler(input, { api, user }) {
-        requirePersonalKeyRequest(input, user.id);
-        const keys = await api.preAuthKeys.listForUser(user.id);
+      async handler(input, { api, requireKeyOwner }) {
+        const keys = await api.preAuthKeys.listForUser(requireKeyOwner(input, "keys.expire"));
         const key = keys.find((key) => key.id === input.key_id && !key.aclTags?.length);
         if (!key) {
           throw new ActionError("Auth key not found.", 404);

@@ -7,8 +7,10 @@ import {
   headscaleContext,
 } from "~/server/context";
 import { ActionError } from "~/server/web/actions";
-import { isPersonalPrincipal } from "~/server/web/auth";
+import { grantsFor, isPersonalPrincipal } from "~/server/web/auth";
 import { matchesOidcIdentity } from "~/server/web/headscale-identity";
+import { allows } from "~/server/web/scopes";
+import type { Machine, User } from "~/types";
 
 export async function personalAccess({ request, context }: LoaderFunctionArgs) {
   const auth = context.get(authContext);
@@ -28,20 +30,51 @@ export async function personalAccess({ request, context }: LoaderFunctionArgs) {
 
   const api = context.get(headscaleContext).client(apiKey);
   const linkedId = principal.user.headscaleUserId;
-  const users = await api.users.list(linkedId ? { id: linkedId } : undefined);
-  const user = users.find(
-    (user) =>
-      (!linkedId || user.id === linkedId) &&
-      matchesOidcIdentity(user, issuer, principal.user.subject),
-  );
-
-  // Require an issuer and subject match even for a previously linked account.
-  // Older versions also linked by email or let users pick an account.
-  const ownsUser = user && (linkedId || (await auth.linkHeadscaleUser(principal.user.id, user.id)));
+  const matches = (candidate: User) =>
+    matchesOidcIdentity(candidate, issuer, principal.user.subject);
+  let user = linkedId
+    ? (await api.users.list({ id: linkedId })).find((u) => u.id === linkedId && matches(u))
+    : undefined;
+  // A recreated account may have a new ID. Never recover a link by email.
+  if (!user) {
+    const candidates = (await api.users.list()).filter(matches);
+    if (
+      candidates.length === 1 &&
+      (await auth.linkHeadscaleUser(principal.user.id, candidates[0].id))
+    ) {
+      user = candidates[0];
+    }
+  }
+  const grants = grantsFor(principal);
   return {
     principal,
+    grants,
+    permissions: {
+      account: allows(grants, "users.read", true),
+      directory: allows(grants, "users.read"),
+      devices: allows(grants, "devices.read", true),
+      allDevices: allows(grants, "devices.read"),
+      editDevices: !!(
+        grants["devices.rename"] ||
+        grants["devices.delete"] ||
+        grants["devices.expire"] ||
+        grants["devices.tags"] ||
+        grants["devices.routes"]
+      ),
+      keys: allows(grants, "keys.read", true),
+      allKeys: allows(grants, "keys.read"),
+      createKeys: allows(grants, "keys.create", true),
+      createForOthers: allows(grants, "keys.create"),
+      policy: allows(grants, "policy.read"),
+      dns: allows(grants, "dns.read"),
+      roles: allows(grants, "roles.manage"),
+    },
     api,
-    user: ownsUser ? user : undefined,
+    user,
     server: config.headscale.public_url ?? config.headscale.url,
   };
+}
+
+export function ownsPersonalDevice(node: Machine, userId: string): boolean {
+  return node.user?.id === userId && node.tags.length === 0;
 }

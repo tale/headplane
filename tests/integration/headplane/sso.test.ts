@@ -10,6 +10,7 @@ import { action as personalAction, loader as personal } from "~/routes/personal/
 import { action as authKeysAction, loader as authKeys } from "~/routes/settings/auth-keys/overview";
 import { loader as ssh } from "~/routes/ssh/page";
 import { loader as users } from "~/routes/users/overview";
+import { action as rolesAction, loader as roles } from "~/routes/users/roles";
 import { userAction } from "~/routes/users/user-actions";
 import { loader as live } from "~/routes/util/live";
 import { isUserPrincipal } from "~/server/web/auth";
@@ -123,7 +124,7 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
         oidc: { ...dex.headplaneOidc, default_role: "personal" },
       },
     });
-    await selfService.signIn("owner");
+    const selfServiceOwner = await selfService.signIn("owner");
 
     const alice = await signIn("alice@allowed.test", selfService);
     const eve = await signIn("eve@other.test", selfService);
@@ -145,6 +146,21 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
 
     const aliceUser = await registerDevice("alice-personal", "alice@allowed.test");
     const eveUser = await registerDevice("eve-personal", "eve@other.test");
+
+    const auth = selfService.ctx.auth;
+    const aliceId = alice.principal.user.id;
+    const loadAlice = () => selfService.call(personal, "/personal", { as: alice.cookie });
+    await auth.unlinkHeadscaleUser(aliceId);
+    expect(await auth.linkHeadscaleUser(selfServiceOwner.userId, aliceUser.id)).toBe(true);
+    expect(await loadAlice()).toMatchObject({ data: { linked: false } });
+    await auth.unlinkHeadscaleUser(selfServiceOwner.userId);
+    for (const staleId of [eveUser.id, "999999"]) {
+      expect(await auth.linkHeadscaleUser(aliceId, staleId)).toBe(true);
+      expect(await loadAlice()).toMatchObject({ data: { linked: true, userId: aliceUser.id } });
+      expect((await auth.listUsers()).find((user) => user.id === aliceId)?.headscale_user_id).toBe(
+        aliceUser.id,
+      );
+    }
 
     const testAccounts = [
       { session: alice, user: aliceUser, email: "alice@allowed.test", device: "alice-personal" },
@@ -218,7 +234,7 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
           account: { email },
           linked: true,
           server: publicUrl,
-          devices: expect.arrayContaining([expect.objectContaining({ name: device })]),
+          devices: expect.arrayContaining([expect.objectContaining({ givenName: device })]),
           keys: [expect.objectContaining({ id: created[index].id })],
         },
       });
@@ -263,6 +279,109 @@ describe.for(testedVersions())("single sign-on with Headscale %s", (version) => 
       const [key] = await tailnet.api.preAuthKeys.listForUser(user.id);
       expect(Date.parse(key.expiration)).toBeLessThanOrEqual(Date.now());
     }
+
+    const permanent = await tailnet.api.preAuthKeys.create({
+      user: aliceUser.id,
+      expiration: null,
+      aclTags: null,
+      reusable: true,
+      ephemeral: false,
+    });
+    expect(await loadAlice()).toMatchObject({
+      data: {
+        keys: expect.arrayContaining([
+          expect.objectContaining({ id: permanent.id, expired: false, canExpire: true }),
+        ]),
+      },
+    });
+    const revoke = { intent: "expire", key_id: permanent.id };
+    expect(statusOf(await submit(eve.cookie, revoke))).toBe(404);
+    expect(statusOf(await submit(alice.cookie, revoke))).toBe(200);
+    expect(await loadAlice()).toMatchObject({
+      data: {
+        keys: expect.arrayContaining([
+          expect.objectContaining({ id: permanent.id, expired: true }),
+        ]),
+      },
+    });
+
+    const ownDevice = (await tailnet.api.nodes.list()).find(
+      (node) => node.user?.id === aliceUser.id && node.givenName === "alice-personal",
+    )!;
+    const rename = { intent: "rename", node_id: ownDevice.id, name: "alice-renamed" };
+    expect(statusOf(await submit(eve.cookie, rename))).toBe(404);
+    expect(statusOf(await submit(alice.cookie, rename))).toBe(200);
+
+    const editRole = (form: Record<string, string | string[]>, as = selfServiceOwner.cookie) =>
+      selfService.call(rolesAction, "/users/roles", { as, form });
+    const roleForm = { intent: "create", name: "Enrollment", permissions: "keys.create:own" };
+    expect(statusOf(await editRole(roleForm, eve.cookie))).toBe(403);
+    expect(statusOf(await editRole(roleForm))).toBe(200);
+    const {
+      roles: [role],
+    } = (await selfService.call(roles, "/users/roles", {
+      as: selfServiceOwner.cookie,
+    })) as { roles: { id: string }[] };
+
+    const assign = (roleId: string) =>
+      selfService.call(userAction, "/users", {
+        as: selfServiceOwner.cookie,
+        form: { intent: "reassign", headplane_user_id: alice.principal.user.id, role: roleId },
+      });
+    expect(statusOf(await assign(role.id))).toBe(200);
+    expect(statusOf(await editRole({ intent: "delete", role_id: role.id }))).toBe(409);
+
+    const limited = await selfService.call(personal, "/personal", { as: alice.cookie });
+    expect(limited).toMatchObject({
+      data: { account: undefined, devices: [], keys: [], permissions: { createKeys: true } },
+    });
+    expect(statusOf(await submit(alice.cookie, rename))).toBe(403);
+    expect(statusOf(await submit(alice.cookie, { intent: "create", expiry: "1" }))).toBe(200);
+    expect(statusOf(await selfService.call(users, "/users", { as: alice.cookie }))).toBe(403);
+    expect(statusOf(await selfService.call(machines, "/machines", { as: alice.cookie }))).toBe(403);
+
+    expect(
+      statusOf(
+        await editRole({
+          intent: "update",
+          role_id: role.id,
+          name: "Personal devices",
+          permissions: [
+            "devices.read:all",
+            "devices.rename:own",
+            "devices.expire:own",
+            "devices.delete:own",
+          ],
+        }),
+      ),
+    ).toBe(200);
+    const mixed = await selfService.call(personal, "/personal", { as: alice.cookie });
+    expect(mixed).toMatchObject({
+      data: {
+        directory: [],
+        keys: [],
+        devices: expect.arrayContaining([
+          expect.objectContaining({
+            id: eveDevice.id,
+            rename: false,
+            expire: false,
+            remove: false,
+          }),
+          expect.objectContaining({ id: ownDevice.id, rename: true }),
+        ]),
+      },
+    });
+    expect(statusOf(await submit(alice.cookie, { ...rename, node_id: eveDevice.id }))).toBe(404);
+    expect(statusOf(await submit(alice.cookie, { ...rename, name: "alice-self-service" }))).toBe(
+      200,
+    );
+    expect(statusOf(await submit(alice.cookie, { intent: "create", expiry: "1" }))).toBe(403);
+    for (const intent of ["expire_device", "delete"]) {
+      expect(statusOf(await submit(alice.cookie, { intent, node_id: eveDevice.id }))).toBe(404);
+      expect(statusOf(await submit(alice.cookie, { intent, node_id: ownDevice.id }))).toBe(200);
+    }
+    expect(statusOf(await assign("personal"))).toBe(200);
+    expect(statusOf(await editRole({ intent: "delete", role_id: role.id }))).toBe(200);
   });
 
   test("signing out ends the session here and at the provider when asked to", async () => {

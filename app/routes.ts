@@ -31,6 +31,7 @@ export default [
     ]),
 
     route("/users", "routes/users/overview.tsx"),
+    route("/users/roles", "routes/users/roles.tsx"),
     route("/acls", "routes/acls/overview.tsx"),
     route("/dns", "routes/dns/overview.tsx"),
 

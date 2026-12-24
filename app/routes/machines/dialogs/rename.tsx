@@ -9,7 +9,7 @@ import { fieldValidator } from "~/utils/form";
 import { machineName } from "../schemas";
 
 interface RenameProps {
-  machine: Machine;
+  machine: Pick<Machine, "id" | "givenName">;
   isOpen: boolean;
   magic?: string;
   setIsOpen: (isOpen: boolean) => void;

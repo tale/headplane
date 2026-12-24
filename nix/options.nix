@@ -534,6 +534,7 @@ in {
                     "it_admin"
                     "auditor"
                     "viewer"
+                    "personal"
                     "member"
                   ];
                   default = "member";

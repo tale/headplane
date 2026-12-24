@@ -2,6 +2,7 @@ import { CloudOff } from "lucide-react";
 import { Outlet, redirect, type ShouldRevalidateFunction, useRouteLoaderData } from "react-router";
 
 import Callout from "~/components/callout";
+import Link from "~/components/link";
 import PageError from "~/components/page-error";
 import {
   appConfigContext,
@@ -9,11 +10,10 @@ import {
   headscaleConfigContext,
   headscaleContext,
   headscaleLiveStoreContext,
-  requestApiContext,
 } from "~/server/context";
 import { isDataUnauthorizedError } from "~/server/headscale/api/error-client";
 import { usersResource } from "~/server/headscale/live-store";
-import { isUserPrincipal } from "~/server/web/auth";
+import { isPersonalPrincipal, isUserPrincipal } from "~/server/web/auth";
 import { Capabilities } from "~/server/web/roles";
 import log from "~/utils/log";
 
@@ -44,13 +44,16 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 export async function loader({ request, context }: Route.LoaderArgs) {
   const auth = context.get(authContext);
   const config = context.get(appConfigContext);
-  const getRequestApi = context.get(requestApiContext);
   const headscale = context.get(headscaleContext);
   const headscaleConfig = context.get(headscaleConfigContext);
   const headscaleLiveStore = context.get(headscaleLiveStoreContext);
 
   try {
-    const { principal, api } = await getRequestApi(request);
+    const principal = await auth.require(request);
+    if (isPersonalPrincipal(principal)) {
+      return { scoped: true as const };
+    }
+    const api = headscale.client(auth.getHeadscaleApiKey(principal));
 
     const user = isUserPrincipal(principal)
       ? {
@@ -96,6 +99,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     }
 
     return {
+      scoped: false as const,
       access: {
         dns: auth.can(principal, Capabilities.read_network),
         machines: auth.can(principal, Capabilities.read_machines),
@@ -121,6 +125,15 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
+  if (loaderData.scoped)
+    return (
+      <main className="container mt-4 mb-24">
+        <Link styled to="/personal">
+          Back to self-service
+        </Link>
+        <Outlet />
+      </main>
+    );
   return (
     <>
       <Header
@@ -151,7 +164,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 // the layout's data loaded, so a broken page doesn't take the app down.
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const data = useRouteLoaderData<typeof loader>("layout/app");
-  if (!data) {
+  if (!data || data.scoped) {
     return <ErrorPage error={error} />;
   }
 

@@ -1,3 +1,5 @@
+import { type Grants, personalGrants } from "./scopes";
+
 export type Capabilities = (typeof Capabilities)[keyof typeof Capabilities];
 export const Capabilities = {
   ui_access: 1 << 0,
@@ -18,6 +20,7 @@ export const Capabilities = {
   write_tailnet: 1 << 14,
   owner: 1 << 15,
   personal_access: 1 << 17,
+  manage_roles: 1 << 18,
 } as const;
 
 export const Roles = {
@@ -34,6 +37,7 @@ export const Roles = {
     Capabilities.write_machines |
     Capabilities.read_users |
     Capabilities.write_users |
+    Capabilities.manage_roles |
     Capabilities.generate_authkeys |
     Capabilities.use_tags |
     Capabilities.write_tailnet |
@@ -52,6 +56,7 @@ export const Roles = {
     Capabilities.write_machines |
     Capabilities.read_users |
     Capabilities.write_users |
+    Capabilities.manage_roles |
     Capabilities.generate_authkeys |
     Capabilities.use_tags |
     Capabilities.write_tailnet,
@@ -80,6 +85,7 @@ export const Roles = {
     Capabilities.write_machines |
     Capabilities.read_users |
     Capabilities.write_users |
+    Capabilities.manage_roles |
     Capabilities.generate_authkeys,
 
   auditor:
@@ -104,6 +110,17 @@ export const Roles = {
 } as const;
 
 export type Role = keyof typeof Roles;
+export type CustomRoleId = `custom:${string}`;
+export type RoleId = Role | CustomRoleId;
+
+export function isCustomRoleId(role: string): role is CustomRoleId {
+  return role.startsWith("custom:");
+}
+
+export function isBuiltInRole(role: string): role is Role {
+  return Object.hasOwn(Roles, role);
+}
+
 export type Capability = keyof typeof Capabilities;
 
 export function hasCapability(role: Role, capability: Capability): boolean {
@@ -123,4 +140,47 @@ export function getRoleFromCapabilities(capabilities: Capabilities): Role {
 
 export function capsForRole(role: Role): number {
   return Roles[role];
+}
+
+// Only project operations available on the scoped pages. Copying a template
+// never grants dashboard access, ownership or account administration.
+export function roleTemplate(role: Role): Grants {
+  if (role === "member") return {};
+  if (role === "personal") return personalGrants;
+  const grants: Grants = { ...personalGrants, "devices.read": "all", "users.read": "all" };
+  if (hasCapability(role, "write_machines")) {
+    grants["devices.rename"] = grants["devices.expire"] = grants["devices.delete"] = "all";
+    grants["devices.routes"] = grants["devices.tags"] = "all";
+  }
+  if (hasCapability(role, "generate_authkeys"))
+    grants["keys.read"] = grants["keys.create"] = grants["keys.expire"] = "all";
+  if (hasCapability(role, "read_policy")) grants["policy.read"] = "all";
+  if (hasCapability(role, "write_policy")) grants["policy.write"] = "all";
+  if (hasCapability(role, "read_network")) grants["dns.read"] = "all";
+  if (hasCapability(role, "write_network")) grants["dns.write"] = "all";
+  if (hasCapability(role, "manage_roles")) grants["roles.manage"] = "all";
+  return grants;
+}
+
+export function mapRoleToName(role: RoleId) {
+  switch (role) {
+    case "owner":
+      return "Owner";
+    case "admin":
+      return "Admin";
+    case "network_admin":
+      return "Network Admin";
+    case "it_admin":
+      return "IT Admin";
+    case "auditor":
+      return "Auditor";
+    case "viewer":
+      return "Viewer";
+    case "personal":
+      return "Personal self-service";
+    case "member":
+      return "Member";
+    default:
+      return "Unknown";
+  }
 }

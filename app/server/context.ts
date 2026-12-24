@@ -15,6 +15,7 @@ import { type AgentManager, createAgentManager } from "./hp-agent";
 import { createOidcService, type OidcService } from "./oidc/provider";
 import { createAuthService, isPersonalPrincipal, type Principal } from "./web/auth";
 import { createJwtAuthService, type JwtAuthService } from "./web/jwt-auth";
+import { Capabilities } from "./web/roles";
 
 export type AppContext = Awaited<ReturnType<typeof createAppContext>>;
 export const agentsContext = createContext<AppContext["agents"]>();
@@ -96,9 +97,13 @@ export async function createAppContext(config: HeadplaneConfig) {
 
   async function apiForRequest(
     request: Request,
+    purpose?: "policy",
   ): Promise<{ principal: Principal; api: HeadscaleClient }> {
     const principal = await auth.require(request);
-    if (isPersonalPrincipal(principal)) {
+    if (
+      isPersonalPrincipal(principal) &&
+      !(purpose === "policy" && auth.can(principal, Capabilities.read_policy))
+    ) {
       // Personal routes use their own scoped access to Headscale.
       throw new Response("Forbidden", { status: 403 });
     }

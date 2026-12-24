@@ -13,6 +13,8 @@
 
 ## Changes
 
+- Create and assign custom roles from the Users page. Limit each account, device and pre-auth key operation to personal or global access, and delegate network settings separately. Changes apply to signed-in users on their next request.
+- The built-in personal self-service role can rename, expire and remove the account’s own untagged devices.
 - A personal self-service role lets OIDC users see their own account and untagged devices and create or expire their own untagged auth keys. After creating a key, copy the complete Tailscale login command in one click.
 
 - Headplane can be served under a path other than `/admin` by setting `server.base_path`, without building it from source (closes [#637](https://github.com/tale/headplane/issues/637)).

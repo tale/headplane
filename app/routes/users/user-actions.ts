@@ -4,9 +4,9 @@ import { authContext, headscaleLiveStoreContext, requestApiContext } from "~/ser
 import type { HeadscaleClient } from "~/server/headscale/api";
 import { isDataWithApiError } from "~/server/headscale/api/error-client";
 import { usersResource } from "~/server/headscale/live-store";
-import { ActionError, createAction } from "~/server/web/actions";
-import { type AuthService, isUserPrincipal } from "~/server/web/auth";
-import { Capabilities, Roles, type Role } from "~/server/web/roles";
+import { ActionError, createAction, requireSameOrigin } from "~/server/web/actions";
+import { type AuthService, delegationLimit, isUserPrincipal } from "~/server/web/auth";
+import { Capabilities } from "~/server/web/roles";
 import { isValidGroupName, parsePolicy, serializePolicy, setUserGroups } from "~/utils/acl-policy";
 import { invalid, list, ok } from "~/utils/form";
 
@@ -19,19 +19,16 @@ const optionalText = v.pipe(
   v.transform((value) => value || undefined),
 );
 
-const assignableRoles = Object.keys(Roles).filter((role) => role !== "owner") as Exclude<
-  Role,
-  "owner"
->[];
-
 export const userAction = createAction({
   capability: Capabilities.write_users,
-  async setup({ request, context }) {
+  async setup(args) {
+    const { request, context } = args;
     const { principal, api } = await context.get(requestApiContext)(request);
     const liveStore = context.get(headscaleLiveStoreContext);
 
     return {
       principal,
+      args,
       api,
       auth: context.get(authContext),
       refresh: () => liveStore.refresh(usersResource, api),
@@ -85,15 +82,19 @@ export const userAction = createAction({
       },
     },
     reassign: {
-      fields: { headplane_user_id: id, role: v.picklist(assignableRoles, "Choose a role.") },
-      async handler(input, { auth }) {
+      fields: { headplane_user_id: id, role: id },
+      async handler(input, { args, auth, principal }) {
+        requireSameOrigin(args);
         const user = await requireHeadplaneUser(auth, input.headplane_user_id);
         if (user.role === "owner") {
           throw new ActionError("Transfer ownership to change the owner's role.", 403);
         }
 
-        if (!(await auth.reassignUser(user.id, input.role))) {
-          throw new ActionError("Couldn't change the role. Try again.", 500);
+        if (isUserPrincipal(principal) && user.id === principal.user.id) {
+          throw new ActionError("You cannot change your own role.", 403);
+        }
+        if (!(await auth.reassignUser(user.id, input.role, delegationLimit(principal)))) {
+          throw new ActionError("You cannot assign this role to this account.", 403);
         }
 
         return ok("Role changed");
