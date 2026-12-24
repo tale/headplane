@@ -2,6 +2,8 @@ import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import { HostInfo } from "~/types";
 
+import type { Grants } from "../web/scopes";
+
 export const hostInfo = sqliteTable("host_info", {
   host_id: text("host_id").primaryKey(),
   payload: text("payload", { mode: "json" }).$type<HostInfo>(),
@@ -10,6 +12,12 @@ export const hostInfo = sqliteTable("host_info", {
 
 export type HostInfoRecord = typeof hostInfo.$inferSelect;
 export type HostInfoInsert = typeof hostInfo.$inferInsert;
+
+export const customRoles = sqliteTable("custom_roles", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  permissions: text("permissions", { mode: "json" }).$type<Grants>().notNull(),
+});
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
