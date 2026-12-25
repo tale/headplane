@@ -42,10 +42,12 @@ export function MachineFilters({ users, populatedNodes }: MachineFiltersProps): 
     ...sortUsersByDisplayName(users).map((u) => ({ value: u.name, label: getUserDisplayName(u) })),
   ];
 
-  const tagOptions = Array.from(new Set(populatedNodes.flatMap((n) => n.tags)))
-    .filter(Boolean)
-    .sort()
-    .map((tag) => ({ value: tag, label: tag }));
+  const untaggedExists = populatedNodes.some((n) => n.tags.length === 0);
+  const tags = [...new Set(populatedNodes.flatMap((n) => n.tags))].filter(Boolean).sort();
+  const tagOptions = tags.map((tag) => ({ value: tag, label: tag }));
+  if (untaggedExists && tags.length > 0) {
+    tagOptions.unshift({ value: "untagged", label: "(no tag)" });
+  }
 
   return (
     <>
