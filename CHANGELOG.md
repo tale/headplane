@@ -95,6 +95,7 @@
 - Browser SSH no longer says it isn't available when Headplane can't reach its own public address, as happens behind some reverse proxies. The page checks for its files when it loads them instead.
 - Accounts created through single sign-on now record their first sign-in. Previously their last sign-in time stayed empty until they signed in again.
 - The session cookie is now `HttpOnly`, so scripts running on the page can't read it. For API key sign-ins the cookie carries the API key itself (closes [#694](https://github.com/tale/headplane/issues/694)).
+- Removing a DNS record no longer removes every other record with the same name and type. A domain can also have several records of the same type with different addresses (closes [#660](https://github.com/tale/headplane/issues/660)).
 
 # 0.8.3 (December 12, 2026)
 

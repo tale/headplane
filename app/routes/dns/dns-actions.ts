@@ -6,6 +6,7 @@ import {
   headscaleContext,
   integrationContext,
 } from "~/server/context";
+import { isSameRecord } from "~/server/headscale/config-dns";
 import { ActionError, createAction } from "~/server/web/actions";
 import { Capabilities } from "~/server/web/roles";
 import { invalid, ok, parseValues } from "~/utils/form";
@@ -224,26 +225,28 @@ export const dnsAction = createAction({
           return invalid({ value: value.errors.form });
         }
 
-        if (dns.extraRecords.some((r) => r.name === input.name && r.type === input.type)) {
-          return invalid({ name: `This domain already has an ${input.type} record.` });
+        const record = { name: input.name, type: input.type, value: value.data };
+        if (dns.extraRecords.some((r) => isSameRecord(r, record))) {
+          return invalid({ value: "This domain already has a record for this address." });
         }
 
-        await config.addDNS({ name: input.name, type: input.type, value: value.data });
+        await config.addDNS(record);
         return ok("Record added");
       },
     },
     remove_record: {
-      fields: { type: v.string(), name: v.string() },
+      fields: { type: v.string(), name: v.string(), value: v.string() },
       async handler(input, { config, dns }) {
         if (!config.recordsWritable()) {
           throw recordsWriteError(config.hasRecordsFile());
         }
 
-        if (!dns.extraRecords.some((r) => r.name === input.name && r.type === input.type)) {
+        const record = { name: input.name, type: input.type, value: input.value };
+        if (!dns.extraRecords.some((r) => isSameRecord(r, record))) {
           throw new ActionError("This record isn't in the list anymore.");
         }
 
-        await config.removeDNS({ name: input.name, type: input.type, value: "" });
+        await config.removeDNS(record);
         return ok("Record removed");
       },
     },

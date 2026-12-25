@@ -9,6 +9,10 @@ export interface DNSRecord {
   value: string;
 }
 
+export function isSameRecord(a: DNSRecord, b: DNSRecord) {
+  return a.name === b.name && a.type === b.type && a.value === b.value;
+}
+
 // This class is solely for DNS records that are out of tree in the main
 // Headscale config file. If you are using dns.extra_records_path, it will
 // be managed here and not in the main config file.

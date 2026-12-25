@@ -131,6 +131,7 @@ describe("DNS settings", () => {
       intent: "remove_record",
       type: "A",
       name: "gone.tailnet.test",
+      value: "100.64.9.1",
       error: "This record isn't in the list anymore.",
     },
   ])("refuses $intent of something that isn't there to change", async ({ error, ...form }) => {
@@ -172,7 +173,7 @@ describe("DNS settings", () => {
   test("a removed record leaves the others in the records file", async () => {
     await dns({ intent: "add_record", type: "A", name: "a.tailnet.test", value: "100.64.9.1" });
     await dns({ intent: "add_record", type: "AAAA", name: "a.tailnet.test", value: "fd7a::1" });
-    await dns({ intent: "remove_record", type: "A", name: "a.tailnet.test" });
+    await dns({ intent: "remove_record", type: "A", name: "a.tailnet.test", value: "100.64.9.1" });
 
     expect(JSON.parse(await readFile(tailnet.server.recordsPath, "utf8"))).toEqual([
       { type: "AAAA", name: "a.tailnet.test", value: "fd7a::1" },
@@ -202,22 +203,6 @@ describe("DNS settings", () => {
     const result = await dns({ intent: "add_record", type, name, value });
     expect(statusOf(result)).toBe(400);
     expect(errorsOf(result)).toEqual(error);
-  });
-
-  test("refuses a second record of the same type for a domain", async () => {
-    await dns({ intent: "add_record", type: "A", name: "dup.tailnet.test", value: "100.64.9.2" });
-    const result = await dns({
-      intent: "add_record",
-      type: "A",
-      name: "dup.tailnet.test",
-      value: "100.64.9.3",
-    });
-
-    expect(errorsOf(result)).toEqual({ name: "This domain already has an A record." });
-    const records = JSON.parse(await readFile(tailnet.server.recordsPath, "utf8"));
-    expect(records.filter((r: { name: string }) => r.name === "dup.tailnet.test")).toEqual([
-      { type: "A", name: "dup.tailnet.test", value: "100.64.9.2" },
-    ]);
   });
 });
 
@@ -386,16 +371,38 @@ describe("DNS settings Headplane can't change", () => {
 
     const removed = await app.call(dnsAction, "/dns", {
       as: cookie,
-      form: { intent: "remove_record", name: added.name, type: added.type },
+      form: { intent: "remove_record", ...added },
     });
     expect(statusOf(removed)).toBe(200);
     expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([existing]);
     expect(await readFile(configPath, "utf8")).toBe(before);
   });
 
+  test("records sharing a name and type are added and removed by address", async () => {
+    const first = { name: "web.tailnet.test", type: "A", value: "100.64.0.8" };
+    const second = { name: "web.tailnet.test", type: "A", value: "100.64.0.9" };
+    const recordsPath = await tempFile("extra-records.json", JSON.stringify([first]));
+    const { app, cookie } = await appFor({
+      base_domain: "tailnet.test",
+      extra_records_path: recordsPath,
+    });
+    await using _ = app;
+
+    const add = { as: cookie, form: { intent: "add_record", ...second } };
+    expect(statusOf(await app.call(dnsAction, "/dns", add))).toBe(200);
+    expect(errorsOf(await app.call(dnsAction, "/dns", add))).toEqual({
+      value: "This domain already has a record for this address.",
+    });
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([first, second]);
+
+    const remove = { as: cookie, form: { intent: "remove_record", ...second } };
+    expect(statusOf(await app.call(dnsAction, "/dns", remove))).toBe(200);
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([first]);
+  });
+
   test.for<Record<string, string>>([
     { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
-    { intent: "remove_record", type: "A", name: "existing.tailnet.test" },
+    { intent: "remove_record", type: "A", name: "existing.tailnet.test", value: "100.64.0.8" },
   ])("a read-only DNS records file can't be changed ($intent)", async (form) => {
     const before = JSON.stringify([
       { name: "existing.tailnet.test", type: "A", value: "100.64.0.8" },
@@ -419,7 +426,7 @@ describe("DNS settings Headplane can't change", () => {
 
   test.for<Record<string, string>>([
     { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
-    { intent: "remove_record", type: "A", name: "inline.tailnet.test" },
+    { intent: "remove_record", type: "A", name: "inline.tailnet.test", value: "100.64.0.8" },
   ])("records kept inline in the config can't be changed ($intent)", async (form) => {
     const { app, cookie, configPath } = await appFor({
       base_domain: "tailnet.test",
