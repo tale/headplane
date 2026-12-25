@@ -8,7 +8,6 @@ import type { PopulatedNode } from "~/utils/node-info";
 import { getUserDisplayName, sortUsersByDisplayName } from "~/utils/user";
 
 import { useMachineFilterParams } from "../hooks/use-machine-filter-params";
-import { tagFilterOptions } from "../tag-filter";
 
 const STATUS_OPTIONS = [
   { value: "online", label: "Online" },
@@ -43,7 +42,12 @@ export function MachineFilters({ users, populatedNodes }: MachineFiltersProps): 
     ...sortUsersByDisplayName(users).map((u) => ({ value: u.name, label: getUserDisplayName(u) })),
   ];
 
-  const tagOptions = tagFilterOptions(populatedNodes);
+  const untaggedExists = populatedNodes.some((n) => n.tags.length === 0);
+  const tags = [...new Set(populatedNodes.flatMap((n) => n.tags))].filter(Boolean).sort();
+  const tagOptions = tags.map((tag) => ({ value: tag, label: tag }));
+  if (untaggedExists && tags.length > 0) {
+    tagOptions.unshift({ value: "untagged", label: "(no tag)" });
+  }
 
   return (
     <>

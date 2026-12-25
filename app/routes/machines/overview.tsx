@@ -43,7 +43,6 @@ import MachineRow from "./components/machine-row";
 import NewMachine from "./dialogs/new";
 import { useMachineFilterParams } from "./hooks/use-machine-filter-params";
 import { machineAction } from "./machine-actions";
-import { matchesTagFilter } from "./tag-filter";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const agentsFeature = context.get(agentsContext);
@@ -162,7 +161,8 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           node.ipAddresses.some((ip) => ip.toLowerCase().includes(query))) &&
         (filterUser === null ||
           (filterUser === "tag-owned" ? !node.user : node.user?.name === filterUser)) &&
-        matchesTagFilter(node.tags, filterTag) &&
+        (filterTag === null ||
+          (filterTag === "untagged" ? node.tags.length === 0 : node.tags.includes(filterTag))) &&
         (filterStatus === null || STATUS_MATCH[filterStatus](node)) &&
         (filterRoute === null || ROUTE_MATCH[filterRoute](node)),
     );
