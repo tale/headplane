@@ -172,16 +172,16 @@ export async function dnsAction({ request, context }: Route.ActionArgs) {
     case "remove_record": {
       const recordName = formData.get("record_name")?.toString();
       const recordType = formData.get("record_type")?.toString();
+      const recordValue = formData.get("record_value")?.toString();
 
-      if (!recordName || !recordType) {
+      if (!recordName || !recordType || !recordValue) {
         return data({ success: false }, 400);
       }
 
-      // Value is not needed for removal
       const restart = await headscaleConfig.removeDNS({
         name: recordName,
         type: recordType,
-        value: "",
+        value: recordValue,
       });
 
       if (!restart) {

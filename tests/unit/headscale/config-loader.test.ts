@@ -150,6 +150,39 @@ describe("Headscale config loader", () => {
     ]);
   });
 
+  test.for([true, false])(
+    "records sharing a name and type are added and removed by address (records file: %s)",
+    async (hasFile) => {
+      const path = join(dir, "config.yaml");
+      const recordsPath = join(dir, "extra-records.json");
+      const first = { name: "web", type: "A", value: "100.64.0.8" };
+      const second = { name: "web", type: "A", value: "100.64.0.9" };
+      await writeFile(recordsPath, "[]");
+      await writeFile(
+        path,
+        [
+          "server_url: http://localhost:8080",
+          "dns:",
+          hasFile ? `  extra_records_path: ${recordsPath}` : "  extra_records: []",
+        ].join("\n"),
+      );
+
+      const config = await loadHeadscaleConfig(path);
+      const stored = async () =>
+        hasFile
+          ? JSON.parse(await readFile(recordsPath, "utf8"))
+          : parse(await readFile(path, "utf8")).dns.extra_records;
+
+      await config.addDNS(first);
+      await config.addDNS(second);
+      await config.addDNS(second);
+      expect(await stored()).toEqual([first, second]);
+
+      await config.removeDNS(second);
+      expect(await stored()).toEqual([first]);
+    },
+  );
+
   test("reads OIDC restrictions as empty arrays when unset", async () => {
     const path = join(dir, "config.yaml");
     await writeFile(

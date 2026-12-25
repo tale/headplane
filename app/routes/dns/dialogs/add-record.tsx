@@ -28,8 +28,7 @@ export default function AddRecord({ records }: Props) {
       const ip = values.record_value as string;
       if (name.length === 0 || ip.length === 0) return undefined;
 
-      const lookup = records.find((r) => r.name === name);
-      if (lookup?.value === ip) {
+      if (records.some((r) => r.name === name && r.value === ip)) {
         return {
           record_name: "This record already exists.",
           record_value: "This record already exists.",

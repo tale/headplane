@@ -53,6 +53,7 @@ export default function ManageRecords({ records, isDisabled }: Props) {
                   <input name="action_id" type="hidden" value="remove_record" />
                   <input name="record_name" type="hidden" value={record.name} />
                   <input name="record_type" type="hidden" value={record.type} />
+                  <input name="record_value" type="hidden" value={record.value} />
                   <Button
                     className={cn("px-2 py-1 rounded-md", "text-red-500 dark:text-red-400")}
                     disabled={isDisabled}

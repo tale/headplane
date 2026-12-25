@@ -6,7 +6,7 @@ import { Document, parseDocument } from "yaml";
 
 import log from "~/utils/log";
 
-import { DNSRecord, HeadscaleDNSConfig, loadHeadscaleDNS } from "./config-dns";
+import { DNSRecord, HeadscaleDNSConfig, isSameRecord, loadHeadscaleDNS } from "./config-dns";
 
 interface PatchConfig {
   path: string;
@@ -294,7 +294,7 @@ async function addDNS(config: HeadscaleConfigState, record: DNSRecord) {
     }
 
     const records = config.dns.r;
-    if (records.some((i) => i.name === record.name && i.type === record.type)) {
+    if (records.some((i) => isSameRecord(i, record))) {
       log.debug("config", "DNS record already exists");
       return;
     }
@@ -303,7 +303,7 @@ async function addDNS(config: HeadscaleConfigState, record: DNSRecord) {
   }
 
   const existing = dnsRecords(config);
-  if (existing.some((i) => i.name === record.name && i.type === record.type)) {
+  if (existing.some((i) => isSameRecord(i, record))) {
     log.debug("config", "DNS record already exists");
     return;
   }
@@ -325,12 +325,12 @@ async function removeDNS(config: HeadscaleConfigState, record: DNSRecord) {
       return;
     }
 
-    const records = config.dns.r.filter((i) => i.name !== record.name || i.type !== record.type);
+    const records = config.dns.r.filter((i) => !isSameRecord(i, record));
     return config.dns.patch(records);
   }
 
   const existing = dnsRecords(config);
-  const filtered = existing.filter((i) => i.name !== record.name || i.type !== record.type);
+  const filtered = existing.filter((i) => !isSameRecord(i, record));
   if (existing.length === filtered.length) {
     return;
   }
