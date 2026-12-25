@@ -140,6 +140,40 @@ describe("deleting users", () => {
 });
 
 describe("roles", () => {
+  test("IT admins can delegate only within their own permissions", async () => {
+    const it = await app.signIn("it_admin");
+    const member = await app.signIn("member");
+    const admin = await app.signIn("admin");
+    const data = (await app.call(loader, "/users", { as: it.cookie })) as LoaderData;
+    const options = data.roleOptions.map(({ id }) => id);
+    expect(options).toEqual(expect.arrayContaining(["viewer", "personal", "member"]));
+    const assign = (id: string, role: string) =>
+      act({ intent: "reassign", headplane_user_id: id, role }, it.cookie);
+    for (const role of ["owner", "admin", "network_admin"]) {
+      expect(options).not.toContain(role);
+      expect(statusOf(await assign(member.userId, role))).toBe(403);
+      expect(statusOf(await assign(it.userId, role))).toBe(403);
+    }
+    expect(statusOf(await assign(it.userId, "member"))).toBe(403);
+    expect(statusOf(await assign(admin.userId, "viewer"))).toBe(403);
+    expect((await headplaneUser(admin.userId))?.role).toBe("admin");
+    expect((await headplaneUser(it.userId))?.role).toBe("it_admin");
+    expect(statusOf(await assign(member.userId, "viewer"))).toBe(200);
+    expect((await headplaneUser(member.userId))?.role).toBe("viewer");
+  });
+
+  test.for(["proxy:employee", "jwt:issuer:employee"])(
+    "rejects personal access for %s",
+    async (subject) => {
+      const id = await app.ctx.auth.findOrCreateUser(subject);
+      const data = (await app.call(loader, "/users", { as: owner.cookie })) as LoaderData;
+      expect(data.headplaneUsers.find((user) => user.id === id)?.supportsScopedRoles).toBe(false);
+      expect(
+        statusOf(await act({ intent: "reassign", headplane_user_id: id, role: "personal" })),
+      ).toBe(403);
+    },
+  );
+
   test("a new role applies to the person's existing session", async () => {
     const viewer = await app.signIn("viewer");
     expect(statusOf(await act({ intent: "create", name: name("nina") }, viewer.cookie))).toBe(403);

@@ -6,7 +6,9 @@ import {
 } from "~/server/context";
 import { isDataWithApiError } from "~/server/headscale/api/error-client";
 import { nodesResource, usersResource } from "~/server/headscale/live-store";
+import { grantsFor } from "~/server/web/auth";
 import { Capabilities } from "~/server/web/roles";
+import { allows } from "~/server/web/scopes";
 import log from "~/utils/log";
 
 import type { Route } from "./+types/overview";
@@ -37,25 +39,30 @@ export async function aclLoader({ request, context }: Route.LoaderArgs) {
   };
 
   // Try to load the ACL policy from the API.
-  const { api } = await getRequestApi(request);
+  const { api } = await getRequestApi(request, "policy");
 
   try {
+    const grants = grantsFor(principal);
     const [nodesSnap, usersSnap] = await Promise.all([
-      headscaleLiveStore.get(nodesResource, api),
-      headscaleLiveStore.get(usersResource, api),
+      auth.can(principal, Capabilities.read_machines) || allows(grants, "devices.read")
+        ? headscaleLiveStore.get(nodesResource, api)
+        : undefined,
+      auth.can(principal, Capabilities.read_users) || allows(grants, "users.read")
+        ? headscaleLiveStore.get(usersResource, api)
+        : undefined,
     ]);
-
-    flags.users = usersSnap.data.map((user) => user.name).sort();
-
-    const usage = new Map<string, string[]>();
-    for (const node of nodesSnap.data) {
-      for (const tag of node.tags) {
-        usage.set(tag, [...(usage.get(tag) ?? []), node.givenName || node.name]);
+    if (usersSnap) flags.users = usersSnap.data.map((user) => user.name).sort();
+    if (nodesSnap) {
+      const usage = new Map<string, string[]>();
+      for (const node of nodesSnap.data) {
+        for (const tag of node.tags) {
+          usage.set(tag, [...(usage.get(tag) ?? []), node.givenName || node.name]);
+        }
       }
+      flags.tagUsage = Array.from(usage.entries())
+        .map(([tag, nodes]) => ({ tag, nodes }))
+        .sort((a, b) => a.tag.localeCompare(b.tag));
     }
-    flags.tagUsage = Array.from(usage.entries())
-      .map(([tag, nodes]) => ({ tag, nodes }))
-      .sort((a, b) => a.tag.localeCompare(b.tag));
   } catch (error) {
     log.warn("api", "Failed to load ACL editor context: %s", String(error));
   }

@@ -3,7 +3,7 @@ import { data, Form, Link as RouterLink, redirect, useNavigation } from "react-r
 import Button from "~/components/button";
 import Select from "~/components/select";
 import { authContext } from "~/server/context";
-import { isUserPrincipal } from "~/server/web/auth";
+import { isPersonalPrincipal, isUserPrincipal } from "~/server/web/auth";
 import { autoLink, listPickableUsers } from "~/server/web/link";
 import { Capabilities } from "~/server/web/roles";
 
@@ -23,6 +23,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (!isUserPrincipal(principal) || principal.user.headscaleUserId) {
     return redirect("/");
   }
+
+  if (isPersonalPrincipal(principal)) return redirect("/personal");
 
   if (await autoLink({ request, context }, principal)) {
     return redirect("/");

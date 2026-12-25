@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { aclAction } from "~/routes/acls/acl-action";
 import { aclLoader } from "~/routes/acls/acl-loader";
+import { customRoles } from "~/server/db/schema";
 
 import { createTailnet, type Tailnet } from "../../harness/tailnet";
 import { testedVersions } from "../../harness/versions";
@@ -72,6 +73,35 @@ describe("the ACL policy on a real tailnet", () => {
     });
     expect(await tailnet.api.policy.get()).toEqual(before);
   });
+});
+
+test("ACL editor context requires each resource's all scope independently", async () => {
+  await using net = await createTailnet({
+    policy: {
+      tagOwners: { "tag:web": [] },
+      acls: [{ action: "accept", src: ["*"], dst: ["*:*"] }],
+    },
+  });
+  const user = await net.user("reader@");
+  const node = await net.node({ name: "web", user: user.name });
+  await net.api.nodes.setTags(node.id, ["tag:web"]);
+  const app = await net.headplane();
+  const viewer = await app.signIn("viewer");
+  for (const users of ["own", "all"] as const) {
+    for (const devices of ["own", "all"] as const) {
+      const id = "custom:" + users + "-" + devices;
+      await app.ctx.db.insert(customRoles).values({
+        id,
+        name: id,
+        permissions: { "policy.read": "all", "users.read": users, "devices.read": devices },
+      });
+      expect(await app.ctx.auth.reassignUser(viewer.userId, id)).toBe(true);
+      expect(await app.call(aclLoader, "/acls", { as: viewer.cookie })).toMatchObject({
+        users: users === "all" ? expect.arrayContaining([user.name]) : [],
+        tagUsage: devices === "all" ? [{ tag: "tag:web", nodes: ["web"] }] : [],
+      });
+    }
+  }
 });
 
 describe.for(testedVersions())("where Headscale %s keeps the policy", (version) => {

@@ -15,7 +15,7 @@ export const aclAction = createAction({
   capability: Capabilities.write_policy,
   async setup({ request, context }) {
     const principal = await context.get(authContext).require(request);
-    const { api } = await context.get(requestApiContext)(request);
+    const { api } = await context.get(requestApiContext)(request, "policy");
     const { capabilities } = context.get(headscaleContext);
     return { principal, api, capabilities };
   },

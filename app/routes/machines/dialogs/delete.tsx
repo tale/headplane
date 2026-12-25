@@ -2,7 +2,7 @@ import ActionDialog from "~/components/action-dialog";
 import type { Machine } from "~/types";
 
 interface DeleteProps {
-  machine: Machine;
+  machine: Pick<Machine, "id" | "givenName">;
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
 }

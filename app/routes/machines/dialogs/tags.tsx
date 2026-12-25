@@ -8,7 +8,7 @@ import TokenList from "~/components/token-list";
 import type { Machine } from "~/types";
 
 interface TagsProps {
-  machine: Machine;
+  machine: Pick<Machine, "id" | "givenName" | "tags">;
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
   existingTags?: string[];

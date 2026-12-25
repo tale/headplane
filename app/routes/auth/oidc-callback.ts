@@ -11,8 +11,9 @@ import {
 import { headscaleErrorMessage } from "~/server/headscale/api/error-client";
 import { logOidcError } from "~/server/oidc/provider";
 import { hasRestrictions, signInRefusal } from "~/server/oidc/restrictions";
+import { isPersonalRole } from "~/server/web/auth";
 import { findHeadscaleUserBySubject } from "~/server/web/headscale-identity";
-import { Roles } from "~/server/web/roles";
+import { isBuiltInRole } from "~/server/web/roles";
 import log from "~/utils/log";
 import { createOidcStateCookie } from "~/utils/oidc-state";
 
@@ -93,7 +94,7 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
   }
 
   const claimedRole =
-    identity.role && identity.role !== "owner" && identity.role in Roles
+    identity.role && identity.role !== "owner" && isBuiltInRole(identity.role)
       ? identity.role
       : undefined;
 
@@ -111,24 +112,27 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
   );
 
   let isLinked = false;
-  try {
-    const hsApi = headscale.client(headscaleApiKey!);
-    const [hsUsers, claimed] = await Promise.all([
-      hsApi.users.list(),
-      auth.claimedHeadscaleUserIds(),
-    ]);
+  const personal = isPersonalRole((await auth.roleForSubject(identity.subject)) ?? "member");
+  if (!personal) {
+    try {
+      const hsApi = headscale.client(headscaleApiKey!);
+      const [hsUsers, claimed] = await Promise.all([
+        hsApi.users.list(),
+        auth.claimedHeadscaleUserIds(),
+      ]);
 
-    const unclaimed = hsUsers.filter((u) => !claimed.has(u.id));
-    const hsUser = findHeadscaleUserBySubject(unclaimed, identity.subject, identity.email);
-    if (hsUser) {
-      isLinked = await auth.linkHeadscaleUser(userId, hsUser.id);
+      const unclaimed = hsUsers.filter((u) => !claimed.has(u.id));
+      const hsUser = findHeadscaleUserBySubject(unclaimed, identity.subject, identity.email);
+      if (hsUser) {
+        isLinked = await auth.linkHeadscaleUser(userId, hsUser.id);
+      }
+    } catch (error) {
+      log.warn(
+        "auth",
+        "Failed to link Headscale user: %s",
+        headscaleErrorMessage(error) ?? String(error),
+      );
     }
-  } catch (error) {
-    log.warn(
-      "auth",
-      "Failed to link Headscale user: %s",
-      headscaleErrorMessage(error) ?? String(error),
-    );
   }
 
   // Only persist the id_token when RP-initiated logout is enabled — otherwise
@@ -149,5 +153,5 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
     ),
   );
 
-  return redirect(isLinked ? "/" : "/link", { headers });
+  return redirect(personal ? "/personal" : isLinked ? "/" : "/link", { headers });
 }

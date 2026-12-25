@@ -17,6 +17,8 @@ interface MenuProps {
   isSelf?: boolean;
   isOwner?: boolean;
   canEditGroups?: boolean;
+  canAssignRole: boolean;
+  roleOptions: { id: string; name: string }[];
   policyGroups?: string[];
   policyHasComments?: boolean;
 }
@@ -30,6 +32,8 @@ export default function UserMenu({
   isSelf,
   isOwner,
   canEditGroups,
+  canAssignRole,
+  roleOptions,
   policyGroups,
   policyHasComments,
 }: MenuProps) {
@@ -60,6 +64,7 @@ export default function UserMenu({
           headplaneUserId={user.id}
           isOpen={modal === "reassign"}
           role={user.role}
+          roleOptions={roleOptions}
           setIsOpen={(isOpen) => {
             if (!isOpen) setModal(null);
           }}
@@ -107,7 +112,7 @@ export default function UserMenu({
         </MenuTrigger>
         <MenuContent>
           <MenuItem
-            disabled={!isLinked || user.role === "owner"}
+            disabled={!canAssignRole || user.role === "owner"}
             onClick={() => setModal("reassign")}
           >
             Change role

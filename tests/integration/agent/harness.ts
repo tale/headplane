@@ -112,6 +112,7 @@ export async function createHarness(version: HeadscaleVersion, options: HarnessO
     const pids = agentPids(agentPath);
     expect(pids, "expected exactly one agent process to signal").toHaveLength(1);
     process.kill(pids[0], signal);
+    return pids[0];
   }
 
   async function nodes() {

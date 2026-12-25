@@ -26,7 +26,7 @@ export async function loader({ request, context, url }: Route.LoaderArgs) {
 
   try {
     await auth.require(request);
-    return redirect("/machines");
+    return redirect("/");
   } catch {}
 
   // The assertion was already verified and logged by auth.require; its

@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import * as v from "valibot";
 
-import { authContext } from "~/server/context";
+import { appConfigContext, authContext } from "~/server/context";
 import { headscaleErrorMessage } from "~/server/headscale/api/error-client";
 import type { Principal } from "~/server/web/auth";
 import type { Capabilities } from "~/server/web/roles";
@@ -14,6 +14,22 @@ export class ActionError extends Error {
     readonly status = 400,
   ) {
     super(message);
+  }
+}
+
+export function requireSameOrigin({ request, context }: ActionFunctionArgs) {
+  const origin = request.headers.get("Origin");
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  const baseUrl = context.get(appConfigContext).server.base_url;
+  const requestOrigin = new URL(request.url).origin;
+  const canonicalOrigin = baseUrl ? new URL(baseUrl).origin : requestOrigin;
+
+  // A reverse proxy can terminate TLS before the runtime sees the request.
+  if (
+    (fetchSite !== null && fetchSite !== "same-origin") ||
+    (origin !== null && origin !== requestOrigin && origin !== canonicalOrigin)
+  ) {
+    throw new ActionError("Invalid request origin.", 403);
   }
 }
 

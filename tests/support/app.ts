@@ -24,6 +24,7 @@ export interface CallOptions {
   form?: Record<string, string | string[]>;
   search?: string;
   headers?: Record<string, string>;
+  requestOrigin?: string;
   // Aborts like a browser closing the connection.
   signal?: AbortSignal;
 }
@@ -83,7 +84,7 @@ export async function createTestApp(options: TestAppOptions) {
     const headers = new Headers(call.headers);
     if (call.as) headers.set("cookie", call.as);
 
-    const url = `http://headplane.test${basePath}${path}${call.search ?? ""}`;
+    const url = `${call.requestOrigin ?? "http://headplane.test"}${basePath}${path}${call.search ?? ""}`;
     if (!call.form) {
       return new Request(url, { headers, signal: call.signal });
     }
@@ -100,11 +101,12 @@ export async function createTestApp(options: TestAppOptions) {
   // Runs a loader or action and returns what it returned or threw, since
   // React Router treats a thrown Response the same as a returned one.
   async function call(fn: RouteFunction, path: string, callOptions: CallOptions = {}) {
+    const req = request(path, callOptions);
     const args = {
-      request: request(path, callOptions),
+      request: req,
       params: callOptions.params ?? {},
       context: createRouterContext(ctx),
-      url: new URL(`http://headplane.test${basePath}${path}${callOptions.search ?? ""}`),
+      url: new URL(req.url),
       pattern: path,
       unstable_pattern: path,
     };

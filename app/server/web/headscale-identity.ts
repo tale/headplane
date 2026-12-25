@@ -54,3 +54,19 @@ export function ownsHeadscaleUser(principal: Principal, user: User): boolean {
     principal.user.headscaleUserId === user.id || getOidcSubject(user) === principal.user.subject
   );
 }
+
+export function matchesOidcIdentity(user: User, issuer: string, subject: string): boolean {
+  const providerId = user.providerId;
+  if (
+    !providerId ||
+    providerId.slice(0, providerId.lastIndexOf("/")) !== issuer.replace(/\/+$/, "")
+  ) {
+    return false;
+  }
+
+  try {
+    return getOidcSubject(user) === subject;
+  } catch {
+    return false;
+  }
+}

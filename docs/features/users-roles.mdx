@@ -29,15 +29,16 @@ and auth keys are theirs.
 
 ## Roles
 
-| Role              | Can do                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| **Owner**         | Everything, including transferring ownership. There's exactly one owner.                       |
-| **Admin**         | Everything except transferring ownership.                                                      |
-| **Network Admin** | Manage ACLs, DNS and network settings, view machines and users, create auth keys.              |
-| **IT Admin**      | Manage machines, users, settings and sign-in restrictions. View, but not change, ACLs and DNS. |
-| **Auditor**       | View everything, and create auth keys for themselves.                                          |
-| **Viewer**        | View machines and users, and create auth keys for themselves.                                  |
-| **Member**        | No access to the dashboard. They see a home page that helps them connect their devices.        |
+| Role                      | Can do                                                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Owner**                 | Everything, including transferring ownership. There's exactly one owner.                                        |
+| **Admin**                 | Everything except transferring ownership.                                                                       |
+| **Network Admin**         | Manage ACLs, DNS and network settings, view machines and users, create auth keys.                               |
+| **IT Admin**              | Manage machines, users, settings and sign-in restrictions. View, but not change, ACLs and DNS.                  |
+| **Auditor**               | View everything, and create auth keys for themselves.                                                           |
+| **Viewer**                | View machines and users, and create auth keys for themselves.                                                   |
+| **Personal self-service** | View their account, manage their own untagged devices, and view, create or expire their own untagged auth keys. |
+| **Member**                | No access to the dashboard. They see a home page that helps them connect their devices.                         |
 
 <Figure
   alt="A member's home page"
@@ -61,6 +62,64 @@ the identity provider. See [Roles from the identity provider](/features/sso#role
 
 Signing in with a Headscale API key grants full access, with no role. See
 [API keys](/configuration/api-keys).
+
+## Personal self-service
+
+Set `oidc.default_role: personal` to give new SSO users the personal page when
+they sign in. Assign the role to existing users from the **Users** page. The
+first account still becomes Owner.
+
+Headplane and Headscale must use the same OIDC issuer and subject for each
+user. Users sign in through SSO in a Tailscale client to join their first
+device and establish that identity in Headscale. The personal page uses the
+verified issuer and subject to find the account and its own devices and keys.
+It shows the full value of a new key once. Global pages and data endpoints
+require a role with dashboard permissions.
+
+## Custom roles
+
+Owners, admins and IT admins can open **Users → Custom roles**. Choose
+**Create role**, name it and set the permissions. Copy a template to start
+from the scoped permissions of a built-in or custom role. Copies are
+independent. They never include ownership or full dashboard access.
+
+Personal and custom roles require OIDC. Proxy and JWT accounts can only use
+standard dashboard roles or Member. You cannot change your own role. IT admins
+can only change accounts and assign roles within their own permissions.
+
+Assign the role with **Change role** on the **Users** page. Use these roles
+with OIDC accounts. A valid built-in role from the configured SSO role claim
+replaces a manual assignment on the next sign-in, except for the owner.
+
+### Choose a scope
+
+**None** denies an operation. **Own** covers the verified account and its
+untagged devices and keys. **All** covers every Headscale account. Device
+permissions at this scope include tagged devices. Key operations on the
+self-service page always exclude tagged keys. Lists never show key secrets.
+
+| To allow                                    | Set                                               |
+| ------------------------------------------- | ------------------------------------------------- |
+| Enrollment without listing keys or accounts | Create pre-auth keys → Own                        |
+| View every device and rename only one's own | View devices → All, Rename devices → Own          |
+| Expire any user's untagged keys             | View pre-auth keys and Expire pre-auth keys → All |
+
+Device changes require a matching read scope. Creating keys for others
+requires viewing all accounts. The editor adjusts related permissions and
+the server checks them again. Users need a verified Headscale link before
+accessing accounts, devices or keys on the self-service page.
+
+Tags, route approval, access policy, DNS and role management affect the
+whole network. Grant them only to trusted operators. A policy can itself
+contain names and addresses. Delegated role managers can edit definitions
+within their own permissions, excluding their own role. Assigning roles
+still requires user administration. IT admins cannot grant custom roles
+that include policy or DNS writes.
+
+**Edit** shows the number of assigned accounts. Changes apply on the next
+request, including existing sessions. Reassign all accounts before deleting
+a role. These permissions control Headplane. Traffic between devices still
+follows Headscale's access policy.
 
 ## Linking to Headscale users
 
@@ -95,8 +154,7 @@ Owners, admins and IT admins can link any account from the **Users** page:
 3. Pick the Headscale user. Only users that aren't linked to another account
    are listed.
 
-**Change linked user** in the same menu moves an existing link. An account's
-role can only be changed once it's linked.
+**Change linked user** in the same menu moves an existing link.
 
 Owners, admins and IT admins who sign in through SSO without a match see a
 **Link your account** screen right after signing in, where they pick their own

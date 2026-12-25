@@ -10,7 +10,7 @@ import type { ActionResult } from "~/utils/form";
 import type { PopulatedNode } from "~/utils/node-info";
 
 interface RoutesProps {
-  node: PopulatedNode;
+  node: Pick<PopulatedNode, "id" | "givenName" | "customRouting" | "approvedRoutes">;
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
 }

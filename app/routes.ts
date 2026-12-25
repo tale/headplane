@@ -20,6 +20,7 @@ export default [
 
   // Accounts without dashboard access land here, outside the app layout
   index("routes/home.tsx"),
+  route("/personal", "routes/personal/page.tsx"),
   route("/ssh/:id", "routes/ssh/page.tsx"),
 
   // All the main logged-in routes
@@ -30,6 +31,7 @@ export default [
     ]),
 
     route("/users", "routes/users/overview.tsx"),
+    route("/users/roles", "routes/users/roles.tsx"),
     route("/acls", "routes/acls/overview.tsx"),
     route("/dns", "routes/dns/overview.tsx"),
 

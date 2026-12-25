@@ -3,13 +3,14 @@ import { useState } from "react";
 import ActionDialog from "~/components/action-dialog";
 import Link from "~/components/link";
 import RadioGroup from "~/components/radio-group";
-import { Roles } from "~/server/web/roles";
-import type { Role } from "~/server/web/roles";
+import { isBuiltInRole } from "~/server/web/roles";
+import type { RoleId } from "~/server/web/roles";
 
 interface ReassignProps {
   headplaneUserId: string;
   displayName: string;
-  role: Role;
+  role: RoleId;
+  roleOptions: { id: string; name: string }[];
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
 }
@@ -18,6 +19,7 @@ export default function ReassignUser({
   headplaneUserId,
   displayName,
   role,
+  roleOptions,
   isOpen,
   setIsOpen,
 }: ReassignProps) {
@@ -48,60 +50,36 @@ export default function ReassignUser({
         onValueChange={setSelected}
         value={selected}
       >
-        {Object.keys(Roles)
-          .filter((r) => r !== "owner")
-          .map((r) => {
-            const { name, desc } = mapRoleToName(r);
-            return (
-              <RadioGroup.Radio key={r} label={name} value={r}>
-                <div>
-                  <p className="font-medium">{name}</p>
-                  <p className="text-muted">{desc}</p>
-                </div>
-              </RadioGroup.Radio>
-            );
-          })}
+        {roleOptions.map(({ id, name }) => (
+          <RadioGroup.Radio key={id} label={name} value={id}>
+            <div>
+              <p className="font-medium">{name}</p>
+              {isBuiltInRole(id) && <p className="text-muted">{roleDescription(id)}</p>}
+            </div>
+          </RadioGroup.Radio>
+        ))}
       </RadioGroup>
     </ActionDialog>
   );
 }
 
-function mapRoleToName(role: string) {
+function roleDescription(role: string) {
   switch (role) {
     case "admin":
-      return {
-        name: "Admin",
-        desc: "Can view the admin console, manage network, machine, and user settings.",
-      };
+      return "Can view the admin console, manage network, machine, and user settings.";
     case "network_admin":
-      return {
-        name: "Network Admin",
-        desc: "Can view the admin console and manage ACLs and network settings. Cannot manage machines or users.",
-      };
+      return "Can view the admin console and manage ACLs and network settings. Cannot manage machines or users.";
     case "it_admin":
-      return {
-        name: "IT Admin",
-        desc: "Can view the admin console and manage machines and users. Cannot manage ACLs or network settings.",
-      };
+      return "Can view the admin console and manage machines and users. Cannot manage ACLs or network settings.";
     case "auditor":
-      return {
-        name: "Auditor",
-        desc: "Can view the admin console.",
-      };
+      return "Can view the admin console.";
     case "viewer":
-      return {
-        name: "Viewer",
-        desc: "Can view machines, users, and generate their own auth keys.",
-      };
+      return "Can view machines, users, and generate their own auth keys.";
+    case "personal":
+      return "Can view their own account and manage their own devices and auth keys.";
     case "member":
-      return {
-        name: "Member",
-        desc: "Cannot view the admin console.",
-      };
+      return "Cannot view the admin console.";
     default:
-      return {
-        name: role,
-        desc: "No description available.",
-      };
+      return "No description available.";
   }
 }

@@ -203,9 +203,15 @@ describe("route permissions", () => {
   });
 
   test.for(actions.map((entry) => [label(entry), entry] as const))(
-    "%s is open to the owner",
+    "%s enforces owner access",
     async ([, entry]) => {
-      expect(statusOf(await callAction(entry, cookies.get("owner")))).not.toBe(403);
+      const status = statusOf(await callAction(entry, cookies.get("owner")));
+      // Personal actions require the personal SSO role, including for owners.
+      if (entry.file === "routes/personal/page.tsx") {
+        expect(status).toBe(403);
+      } else {
+        expect(status).not.toBe(403);
+      }
     },
   );
 });
