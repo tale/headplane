@@ -45,7 +45,7 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
-	if err := validateTSReady(c); err != nil {
+	if err := CheckControl(c); err != nil {
 		return nil, err
 	}
 

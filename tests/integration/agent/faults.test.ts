@@ -90,6 +90,31 @@ for (const version of testedVersions()) {
       expect(after.id).toBe(node.id);
     });
 
+    test("the agent reconnects over plain HTTP after a Headscale outage", async () => {
+      // Tailscale's port 443 fallback skips 127.0.0.1 but not 0.0.0.0.
+      harness = await createHarness(version, { agentHost: "0.0.0.0" });
+      const agent = await harness.startAgent();
+      const { syncedAt } = await waitForSync(agent);
+      const node = await harness.expectSettled(agent, 1);
+
+      harness.proxy.setMode("down");
+      await vi.waitFor(async () => expect((await harness!.nodes())[0].online).toBe(false), {
+        timeout: 60_000,
+        interval: 250,
+      });
+
+      harness.proxy.setMode("up");
+      await syncWithin(agent, SYNC_DEADLINE_MS);
+      expect(agent.lastSync().error).toBe("The agent lost its connection to Headscale");
+      expect(agent.lastSync().syncedAt).toEqual(syncedAt);
+
+      await waitForNextSync(agent, syncedAt!);
+
+      const after = await harness.expectSettled(agent, 1);
+      expect(after.id).toBe(node.id);
+      expect(after.nodeKey).toBe(node.nodeKey);
+    });
+
     test("a hung Headscale fails the sync instead of blocking it", async () => {
       harness = await createHarness(version);
       const agent = await harness.startAgent();

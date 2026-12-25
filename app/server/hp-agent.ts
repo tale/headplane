@@ -35,6 +35,7 @@ export interface AgentManager {
 
 interface AgentOutput {
   self: string;
+  connected?: boolean;
   hosts: Record<string, HostInfo>;
   error?: string;
 }
@@ -487,6 +488,11 @@ export async function createAgentManager(
         pendingResync = true;
         await stopProcess(child);
         return;
+      }
+
+      // Without a connection, tsnet keeps answering with stale data.
+      if (output.connected === false) {
+        throw new Error("The agent lost its connection to Headscale");
       }
 
       await replacePreviousNode(self.id, nodes);

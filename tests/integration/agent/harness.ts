@@ -39,6 +39,7 @@ export function agentProcessCount() {
 }
 
 export interface HarnessOptions {
+  agentHost?: string;
   managerApiKey?: string;
 }
 
@@ -54,6 +55,9 @@ export async function createHarness(version: HeadscaleVersion, options: HarnessO
   const inspectorKey = await hs.createApiKey();
   const inspector = await createHeadscale({ url: hs.url });
   const api = inspector.client(inspectorKey);
+
+  const agentURL = new URL(proxy.url);
+  agentURL.hostname = options.agentHost ?? agentURL.hostname;
 
   const headscale = await createHeadscale({ url: proxy.url, retryIntervalMs: 500 });
   const managerApi = headscale.client(options.managerApiKey ?? hs.apiKey);
@@ -74,7 +78,7 @@ export async function createHarness(version: HeadscaleVersion, options: HarnessO
         work_dir: overrides.workDir ?? workDir,
         tailscale_netns: false,
       },
-      { url: proxy.url },
+      { url: agentURL.origin },
       managerApi,
       true,
       db,
