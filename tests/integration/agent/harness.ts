@@ -56,7 +56,8 @@ export async function createHarness(version: HeadscaleVersion, options: HarnessO
   const inspector = await createHeadscale({ url: hs.url });
   const api = inspector.client(inspectorKey);
 
-  const agentURL = new URL(proxy.url);
+  const agentProxy = await createFaultProxy(new URL(proxy.url));
+  const agentURL = new URL(agentProxy.url);
   agentURL.hostname = options.agentHost ?? agentURL.hostname;
 
   const headscale = await createHeadscale({ url: proxy.url, retryIntervalMs: 500 });
@@ -160,6 +161,7 @@ export async function createHarness(version: HeadscaleVersion, options: HarnessO
 
     proxy.setMode("up");
     await stopAgent();
+    await agentProxy.close();
     await proxy.close();
     await headscale.dispose();
     await inspector.dispose();
@@ -170,6 +172,7 @@ export async function createHarness(version: HeadscaleVersion, options: HarnessO
   return {
     api,
     proxy,
+    agentProxy,
     workDir,
     createManager,
     startAgent,

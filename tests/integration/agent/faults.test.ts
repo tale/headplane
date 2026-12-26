@@ -115,6 +115,26 @@ for (const version of testedVersions()) {
       expect(after.nodeKey).toBe(node.nodeKey);
     });
 
+    test("a sync that fails while the agent is disconnected retries on its own", async () => {
+      harness = await createHarness(version);
+      const agent = await harness.startAgent();
+      const { syncedAt, startedAt } = await waitForSync(agent);
+
+      harness.agentProxy.setMode("down");
+      await vi.waitFor(async () => expect((await harness!.nodes())[0].online).toBe(false), {
+        timeout: 60_000,
+        interval: 250,
+      });
+
+      await syncWithin(agent, SYNC_DEADLINE_MS);
+      expect(agent.lastSync().error).toBe("The agent lost its connection to Headscale");
+
+      harness.agentProxy.setMode("up");
+      await waitForNextSync(agent, syncedAt!);
+      expect(agent.lastSync().error).toBeUndefined();
+      expect(agent.lastSync().startedAt).toEqual(startedAt);
+    });
+
     test("a hung Headscale fails the sync instead of blocking it", async () => {
       harness = await createHarness(version);
       const agent = await harness.startAgent();

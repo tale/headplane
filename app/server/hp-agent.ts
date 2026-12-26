@@ -54,6 +54,7 @@ const MIN_RESTART_DELAY_MS = 1_000;
 const MAX_RESTART_DELAY_MS = 60_000;
 const SYNC_STEP_TIMEOUT_MS = 20_000;
 const REGISTER_GRACE_MS = 15_000;
+const DISCONNECTED_RETRY_MS = 30_000;
 
 function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -147,6 +148,7 @@ export async function createAgentManager(
   let approvingAuthId: string | undefined;
   let needsAuthKey = false;
   let restartTimer: ReturnType<typeof setTimeout> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let restartDelayMs = MIN_RESTART_DELAY_MS;
   let ownsWorkDir = false;
   let isSyncing = false;
@@ -432,6 +434,7 @@ export async function createAgentManager(
     }
 
     isSyncing = true;
+    clearTimeout(retryTimer);
     try {
       const child = proc?.exitCode === null ? proc : await startProcess();
 
@@ -492,6 +495,10 @@ export async function createAgentManager(
 
       // Without a connection, tsnet keeps answering with stale data.
       if (output.connected === false) {
+        if (!disposed) {
+          retryTimer = setTimeout(() => void sync(), DISCONNECTED_RETRY_MS);
+        }
+
         throw new Error("The agent lost its connection to Headscale");
       }
 
@@ -627,6 +634,7 @@ export async function createAgentManager(
       disposed = true;
       clearInterval(interval);
       clearTimeout(restartTimer);
+      clearTimeout(retryTimer);
       if (proc) {
         await stopProcess(proc);
       }
