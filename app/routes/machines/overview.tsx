@@ -94,7 +94,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     magic,
     nodes,
     populatedNodes,
-    preAuth: auth.can(principal, Capabilities.generate_authkeys),
     publicServer: config.headscale.public_url,
     server: config.headscale.url,
     supportsNodeOwnerChange: supportsNodeOwnerChange,
@@ -247,8 +246,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
       <PageHeader
         actions={
           <NewMachine
-            disabledKeys={loaderData.preAuth ? [] : ["pre-auth"]}
-            isDisabled={!loaderData.writable}
+            canRegister={loaderData.writable}
             server={loaderData.publicServer ?? loaderData.server}
             users={loaderData.users}
           />

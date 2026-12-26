@@ -63,7 +63,7 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
   const location = useLocation();
   const returnTo = location.pathname + location.search;
   const visibleTabs = tabs.filter(
-    (tab) => access[tab.key] && ((tab.key !== "dns" && tab.key !== "settings") || configAvailable),
+    (tab) => access[tab.key] && (tab.key !== "dns" || configAvailable),
   );
 
   return (

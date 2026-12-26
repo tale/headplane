@@ -2,16 +2,21 @@ import { NavLink, Outlet } from "react-router";
 
 import PageHeader from "~/components/page-header";
 import { authContext, headscaleConfigContext } from "~/server/context";
+import { Capabilities } from "~/server/web/roles";
 import cn from "~/utils/cn";
 
 import type { Route } from "./+types/layout";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
-  await context.get(authContext).require(request);
+  const auth = context.get(authContext);
+  const principal = await auth.require(request);
   const headscaleConfig = context.get(headscaleConfigContext);
 
   return {
-    hasRestrictions: headscaleConfig.writable() && headscaleConfig.hasOIDCConfig(),
+    hasRestrictions:
+      auth.can(principal, Capabilities.read_feature) &&
+      headscaleConfig.writable() &&
+      headscaleConfig.hasOIDCConfig(),
   };
 }
 
