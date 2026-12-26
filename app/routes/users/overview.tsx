@@ -70,7 +70,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   let groupsByUser = new Map<string, string[]>();
   // `write_policy` is a role capability; `file` mode refuses the write anyway.
   let policyWritable = false;
-  let policyHasComments = false;
 
   try {
     const { api } = await getRequestApi(request);
@@ -88,7 +87,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       policyWritable = updatedAt !== null;
       const parsed = parsePolicy(policy);
       if (parsed.ok) {
-        policyHasComments = parsed.hasComments;
         policyGroups = Object.keys(parsed.policy.groups).sort();
         groupsByUser = new Map(
           apiUsers.map((user) => [user.name, groupsForUser(parsed.policy, user.name)]),
@@ -171,7 +169,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     canEditGroups:
       writablePermission && auth.can(principal, Capabilities.write_policy) && policyWritable,
     policyGroups,
-    policyHasComments,
     currentUserId: isUserPrincipal(principal) ? principal.user.id : undefined,
     isOwner,
     oidc: config.oidc ? { manageUrl: config.oidc.manage_url ?? config.oidc.issuer } : undefined,
@@ -247,7 +244,6 @@ export default function Page({ loaderData }: Route.ComponentProps) {
                   key={user.id}
                   headscaleUsers={loaderData.headscaleUsersForLink}
                   policyGroups={loaderData.policyGroups}
-                  policyHasComments={loaderData.policyHasComments}
                   user={user}
                 />
               ))}
@@ -279,7 +275,6 @@ export default function Page({ loaderData }: Route.ComponentProps) {
                   canEditGroups={loaderData.canEditGroups}
                   key={user.id}
                   policyGroups={loaderData.policyGroups}
-                  policyHasComments={loaderData.policyHasComments}
                   user={user}
                   writable={loaderData.writable}
                 />

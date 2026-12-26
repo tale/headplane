@@ -312,6 +312,23 @@ describe("groups", () => {
     });
   });
 
+  test("changing group membership keeps policy comments in Headscale", async () => {
+    await tailnet.setPolicy(`{
+      // Engineering team
+      "groups": { "group:eng": [] },
+    }`);
+
+    const result = await act({
+      intent: "update_groups",
+      user_name: name("wendy"),
+      groups: ["group:eng"],
+    });
+
+    expect(statusOf(result)).toBe(200);
+    expect(await groups()).toEqual({ "group:eng": [`${name("wendy")}@`] });
+    expect((await tailnet.api.policy.get()).policy).toContain("// Engineering team");
+  });
+
   test("an invalid group name leaves the policy alone", async () => {
     await tailnet.setPolicy({ groups: { "group:eng": ["uma@"] } });
 

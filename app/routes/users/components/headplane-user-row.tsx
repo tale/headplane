@@ -16,7 +16,6 @@ interface HeadplaneUserRowProps {
   isOwner?: boolean;
   canEditGroups?: boolean;
   policyGroups?: string[];
-  policyHasComments?: boolean;
 }
 
 export default function HeadplaneUserRow({
@@ -26,7 +25,6 @@ export default function HeadplaneUserRow({
   isOwner,
   canEditGroups,
   policyGroups,
-  policyHasComments,
 }: HeadplaneUserRowProps) {
   const displayName = user.linkedHeadscaleUser?.displayName || user.name || user.email || user.sub;
   const displayUsername =
@@ -79,7 +77,6 @@ export default function HeadplaneUserRow({
           isOwner={isOwner}
           isSelf={isSelf}
           policyGroups={policyGroups}
-          policyHasComments={policyHasComments}
           user={user}
         />
       </TableCell>
