@@ -1,7 +1,24 @@
-import { Construction, Eye, FileX, FlaskConical, Pencil, Shield, TagsIcon } from "lucide-react";
+import {
+  CircleX,
+  Construction,
+  Eye,
+  FileX,
+  FlaskConical,
+  Pencil,
+  Share2,
+  Shield,
+  TagsIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
-import { Suspense, lazy, useMemo, useState } from "react";
-import { isRouteErrorResponse, useFetcher } from "react-router";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+// Aliased: this module exports its own route-level ErrorBoundary.
+import { ErrorBoundary as RenderErrorBoundary } from "react-error-boundary";
+import {
+  isRouteErrorResponse,
+  type ShouldRevalidateFunction,
+  useFetcher,
+  useSearchParams,
+} from "react-router";
 
 import Button from "~/components/button";
 import Callout from "~/components/callout";
@@ -18,6 +35,7 @@ import {
   serializePolicy,
   type Policy,
 } from "~/utils/acl-policy";
+import { locateRules, locateRuleToken } from "~/utils/acl/locate";
 import type { ActionResult } from "~/utils/form";
 import { toastClientAction } from "~/utils/toast";
 
@@ -34,13 +52,65 @@ const LazyEditor = lazy(() =>
 const LazyDiffer = lazy(() =>
   import("./components/cm.client").then((m) => ({ default: m.Differ })),
 );
+const LazyMap = lazy(() =>
+  import("./components/map.client").then((m) => ({ default: m.ReachabilityMap })),
+);
 
 export const loader = aclLoader;
 export const action = aclAction;
 export const clientAction = toastClientAction;
 
+/** Must list every <TabsTab value>, or that tab cannot be selected. */
+const TAB_VALUES = ["rules", "tags", "edit", "diff", "preview", "map"] as const;
+type TabValue = (typeof TAB_VALUES)[number];
+
+function isTabValue(value: string | null): value is TabValue {
+  return value !== null && (TAB_VALUES as readonly string[]).includes(value);
+}
+
+/**
+ * The map keeps its selection in client-only URL params; changing only those
+ * must not refetch the loader or reset the unsaved editor buffer.
+ */
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}) => {
+  if (formMethod !== undefined) return defaultShouldRevalidate;
+
+  const uiParams = [
+    "node",
+    "flow",
+    "edge",
+    "tab",
+    "rule",
+    "section",
+    "token",
+    "only",
+    "hide",
+    "qoff",
+    "anim",
+    "view",
+  ];
+  const mapParamsChanged = uiParams.some(
+    (param) => currentUrl.searchParams.get(param) !== nextUrl.searchParams.get(param),
+  );
+  if (!mapParamsChanged) return defaultShouldRevalidate;
+
+  // Only skip when those client-side params are the *only* thing that changed.
+  const withoutMapParams = (url: URL) => {
+    const params = new URLSearchParams(url.searchParams);
+    for (const param of uiParams) params.delete(param);
+    return `${url.pathname}?${params.toString()}`;
+  };
+
+  return withoutMapParams(currentUrl) !== withoutMapParams(nextUrl);
+};
+
 export default function Page({
-  loaderData: { access, writable, canEditGrants, policy, users, tagUsage },
+  loaderData: { access, writable, canEditGrants, policy, users, tagUsage, nodes, mapUsers },
 }: Route.ComponentProps) {
   const [codePolicy, setCodePolicy] = useState(policy);
   const [savedPolicy, setSavedPolicy] = useState(policy);
@@ -50,7 +120,57 @@ export default function Page({
   }
 
   const fetcher = useFetcher<ActionResult>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Any tab can render first (it is in the URL), and `.client` panels have no server render.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const disabled = !access || !writable; // Disable if no permission or not writable
+
+  // In the URL so "show this rule in the file" is a history entry Back can undo.
+  const tabParam = searchParams.get("tab");
+  const tab: TabValue = isTabValue(tabParam) ? tabParam : "rules";
+
+  // Scan the live buffer, since unsaved edits shift offsets. Read through a ref
+  // so each keystroke does not rescan the whole policy.
+  const bufferRef = useRef(codePolicy);
+  bufferRef.current = codePolicy;
+
+  const ruleRaw = searchParams.get("rule");
+  const tokenParam = searchParams.get("token");
+  const sectionParam = searchParams.get("section") === "grants" ? "grants" : "acls";
+  const ruleParam = Number(ruleRaw);
+  const highlight = useMemo(() => {
+    if (ruleRaw === null || !Number.isInteger(ruleParam)) return undefined;
+    const buffer = bufferRef.current;
+    try {
+      const rule = locateRules(buffer, sectionParam).find((range) => range.index === ruleParam);
+      if (!rule) return undefined;
+      // Fall back to the whole rule when an edit moved the token.
+      if (tokenParam) return locateRuleToken(buffer, rule, tokenParam) ?? rule;
+      return rule;
+    } catch {
+      // Scanning someone else's policy should never take the page down.
+      return undefined;
+    }
+  }, [ruleRaw, ruleParam, sectionParam, tokenParam]);
+
+  const selectTab = (next: string | number) => {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        // "rules" is the default, so it stays out of the URL.
+        if (next === "rules") params.delete("tab");
+        else params.set("tab", String(next));
+        // A highlight belongs to one visit to the editor, not to the tab.
+        params.delete("rule");
+        params.delete("section");
+        params.delete("token");
+        return params;
+      },
+      // Replace: switching tabs by hand is not a step worth retracing.
+      { preventScrollReset: true, replace: true },
+    );
+  };
 
   const parsed = useMemo(() => parsePolicy(codePolicy), [codePolicy]);
   const sources = useMemo(
@@ -62,8 +182,7 @@ export default function Page({
     [parsed, users],
   );
 
-  // The structured editors round-trip through the policy text, so the file
-  // editor, the diff view and Save all work off one source of truth.
+  // Round-trip through the text so the file editor, diff and Save share one source of truth.
   function applyPolicy(next: Policy) {
     setCodePolicy(serializePolicy(next));
   }
@@ -134,7 +253,7 @@ export default function Page({
           {fetcher.data.errors.form ?? fetcher.data.errors.policy}
         </Callout>
       )}
-      <Tabs className="mb-4" label="ACL Editor" defaultValue="rules">
+      <Tabs className="mb-4" label="ACL Editor" onValueChange={selectTab} value={tab}>
         <TabsList>
           <TabsTab value="rules">
             <div className="flex items-center gap-2">
@@ -166,6 +285,12 @@ export default function Page({
               <span>Preview rules</span>
             </div>
           </TabsTab>
+          <TabsTab value="map">
+            <div className="flex items-center gap-2">
+              <Share2 className="p-1" />
+              <span>Reachability map</span>
+            </div>
+          </TabsTab>
         </TabsList>
         <TabsPanel value="rules">
           {structuredPanel((value) => (
@@ -192,12 +317,23 @@ export default function Page({
         </TabsPanel>
         <TabsPanel value="edit">
           <Suspense fallback={<Fallback />}>
-            <LazyEditor isDisabled={disabled} onChange={setCodePolicy} value={codePolicy} />
+            {hydrated ? (
+              <LazyEditor
+                highlight={highlight}
+                // Changes per jump, not per buffer edit.
+                highlightKey={`${sectionParam}:${ruleRaw ?? ""}:${tokenParam ?? ""}`}
+                isDisabled={disabled}
+                onChange={setCodePolicy}
+                value={codePolicy}
+              />
+            ) : (
+              <Fallback />
+            )}
           </Suspense>
         </TabsPanel>
         <TabsPanel value="diff">
           <Suspense fallback={<Fallback />}>
-            <LazyDiffer left={policy} right={codePolicy} />
+            {hydrated ? <LazyDiffer left={policy} right={codePolicy} /> : <Fallback />}
           </Suspense>
         </TabsPanel>
         <TabsPanel value="preview">
@@ -209,32 +345,65 @@ export default function Page({
             </p>
           </div>
         </TabsPanel>
+        <TabsPanel value="map">
+          {/* A map crash must not reach the route ErrorBoundary and lose unsaved edits. */}
+          <RenderErrorBoundary
+            fallback={
+              <div className="flex flex-col items-center gap-2.5 py-8">
+                <CircleX />
+                <p className="text-lg font-semibold">Failed to render the reachability map.</p>
+                <p className="text-muted max-w-prose text-center text-sm">
+                  Your policy is untouched and still editable on the other tabs. If this keeps
+                  happening, the policy shape is worth reporting.
+                </p>
+              </div>
+            }
+          >
+            <Suspense fallback={<Fallback />}>
+              {/* The saved policy, i.e. what Headscale enforces; `unsaved` flags a diverged draft. */}
+              {hydrated ? (
+                <LazyMap
+                  nodes={nodes}
+                  policy={policy}
+                  unsaved={codePolicy !== policy}
+                  users={mapUsers}
+                />
+              ) : (
+                <Fallback />
+              )}
+            </Suspense>
+          </RenderErrorBoundary>
+        </TabsPanel>
       </Tabs>
-      <Button
-        className="mr-2"
-        disabled={
-          disabled ||
-          fetcher.state !== "idle" ||
-          codePolicy.trim().length === 0 ||
-          !parsed.ok ||
-          codePolicy === policy
-        }
-        onClick={() => {
-          fetcher.submit({ intent: "save", policy: codePolicy }, { method: "POST" });
-        }}
-        variant="primary"
-      >
-        Save
-      </Button>
-      <Button
-        disabled={disabled || fetcher.state !== "idle" || codePolicy === policy}
-        onClick={() => {
-          // Reset the editor to the original policy
-          setCodePolicy(policy);
-        }}
-      >
-        Discard changes
-      </Button>
+      {tab === "map" ? undefined : (
+        <>
+          <Button
+            className="mr-2"
+            disabled={
+              disabled ||
+              fetcher.state !== "idle" ||
+              codePolicy.trim().length === 0 ||
+              !parsed.ok ||
+              codePolicy === policy
+            }
+            onClick={() => {
+              fetcher.submit({ intent: "save", policy: codePolicy }, { method: "POST" });
+            }}
+            variant="primary"
+          >
+            Save
+          </Button>
+          <Button
+            disabled={disabled || fetcher.state !== "idle" || codePolicy === policy}
+            onClick={() => {
+              // Reset the editor to the original policy
+              setCodePolicy(policy);
+            }}
+          >
+            Discard changes
+          </Button>
+        </>
+      )}
     </div>
   );
 }
