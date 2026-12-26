@@ -18,6 +18,7 @@ import { nodesResource } from "~/server/headscale/live-store";
 import { Capabilities } from "~/server/web/roles";
 import { getTSVersion } from "~/utils/host-info";
 import { formatTimeDelta } from "~/utils/time";
+import { useDateTime } from "~/utils/use-date-time";
 
 import type { Route } from "./+types/agent";
 
@@ -111,6 +112,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 export default function Page({ loaderData }: Route.ComponentProps) {
   const fetcher = useFetcher<typeof action>();
+  const { formatDateTime } = useDateTime();
   const description = (
     <>
       Syncs each machine's Tailscale version, OS, and connectivity from your tailnet.{" "}
@@ -178,7 +180,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           </SettingRow>
           <SettingRow label="Last synced">
             {loaderData.syncedAt ? (
-              <span suppressHydrationWarning title={new Date(loaderData.syncedAt).toLocaleString()}>
+              <span suppressHydrationWarning title={formatDateTime(new Date(loaderData.syncedAt))}>
                 {formatTimeDelta(new Date(loaderData.syncedAt))}
               </span>
             ) : (
@@ -191,10 +193,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           </SettingRow>
           <SettingRow label="Process">
             {loaderData.startedAt ? (
-              <span
-                suppressHydrationWarning
-                title={new Date(loaderData.startedAt).toLocaleString()}
-              >
+              <span suppressHydrationWarning title={formatDateTime(new Date(loaderData.startedAt))}>
                 Started {formatTimeDelta(new Date(loaderData.startedAt))}
               </span>
             ) : (

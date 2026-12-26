@@ -1,4 +1,5 @@
 import { formatTimeUntil } from "~/utils/time";
+import { useDateTime } from "~/utils/use-date-time";
 
 import Chip from "../chip";
 import Tooltip from "../tooltip";
@@ -8,14 +9,9 @@ export interface ExpiryTagProps {
   expiry?: string;
 }
 
-const formatter = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
 export function ExpiryTag({ variant, expiry }: ExpiryTagProps) {
-  const date = expiry ? formatter.format(new Date(expiry)) : undefined;
+  const { formatShortDate } = useDateTime();
+  const date = expiry ? formatShortDate(new Date(expiry)) : undefined;
 
   switch (variant) {
     case "expired":
