@@ -63,6 +63,7 @@
 - Browser SSH correctly handles full-screen programs like `btop` and `htop` where it may have previously rendered layouts incorrectly.
 - A machine's page now requires permission to view machines, like the machines list. Previously anyone signed in could open it by its address.
 - The auth keys page only shows people with self-service keys (like auditors and viewers) their own keys. Previously it sent every user's keys to anyone signed in, in full on Headscale 0.27, even when the page itself said they had no access. Self-service users also can no longer create tag-only keys or expire someone else's key by submitting the form directly.
+- The machines pages no longer send the auth key a machine joined with to the browser. Previously anyone who could view machines could read it, in full on Headscale 0.27 and for keys created before 0.28.
 - Syncing the agent now requires permission to view machines, like the agent page itself. Previously anyone signed in could trigger a sync.
 - Enabling key expiry on a machine no longer signs it out on the spot. Its key now expires in 180 days, matching Tailscale. On Headscale 0.29, where machines added with an auth key start with key expiry off, this affected every machine the first time expiry was turned on.
 - Signing in ignores spaces and line breaks pasted around an API key. A key with stray characters inside it is reported as invalid instead of "Couldn't reach Headscale."

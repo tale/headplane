@@ -36,11 +36,14 @@ export function makeNodeApi(
   apiKey: string,
 ): NodeApi {
   function normalize(raw: RawMachine): Machine {
+    // Nodes reach the browser, and Headscale can include the full key here.
+    const preAuthKey = raw.preAuthKey && { ephemeral: raw.preAuthKey.ephemeral };
     if (capabilities.nodeTagsAreFlat) {
-      return { ...raw, tags: raw.tags ?? [] } as Machine;
+      return { ...raw, preAuthKey, tags: raw.tags ?? [] } as Machine;
     }
+
     const tags = Array.from(new Set([...(raw.forcedTags ?? []), ...(raw.validTags ?? [])]));
-    return { ...raw, tags } as Machine;
+    return { ...raw, preAuthKey, tags } as Machine;
   }
 
   const api: NodeApi = {
