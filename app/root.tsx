@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { MetaFunction } from "react-router";
 import {
   Links,
@@ -5,6 +6,7 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useFetcher,
   unstable_useRoute as useRoute,
   useHref,
 } from "react-router";
@@ -18,6 +20,7 @@ import ErrorPage from "./layout/error-page";
 import "@fontsource-variable/inter/opsz.css";
 import "./tailwind.css";
 import { getColorScheme } from "./utils/color-scheme";
+import { isValidTimeZone, getTimezonePreference } from "./utils/timezone";
 
 export const meta: MetaFunction = () => [
   { title: "Headplane" },
@@ -29,7 +32,9 @@ export const meta: MetaFunction = () => [
 
 export async function loader({ request }: Route.LoaderArgs) {
   const colorScheme = await getColorScheme(request);
-  return { colorScheme };
+  const { mode: timezone, zone: browserTimeZone } = await getTimezonePreference(request);
+  const serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return { colorScheme, timezone, serverTimeZone, browserTimeZone };
 }
 
 export function Layout({ children }: { readonly children: React.ReactNode }) {
@@ -76,5 +81,36 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
 }
 
 export default function App() {
+  const { loaderData } = useRoute("root");
+  const fetcher = useFetcher();
+  const attemptedZone = useRef<string | null>(null);
+
+  // Local time needs the browser's zone in the cookie, which the server
+  // can't know on a first visit or after travel. Attempt each unresolved
+  // zone once without a redirect so server/browser ICU mismatches or
+  // blocked cookie updates can't loop.
+  useEffect(() => {
+    if (loaderData?.timezone !== "local") {
+      attemptedZone.current = null;
+      return;
+    }
+
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!isValidTimeZone(detected) || detected === loaderData.browserTimeZone) {
+      attemptedZone.current = null;
+      return;
+    }
+
+    if (fetcher.state !== "idle" || attemptedZone.current === detected) {
+      return;
+    }
+
+    attemptedZone.current = detected;
+    fetcher.submit(
+      { timezone: "local", zone: detected },
+      { action: "/api/timezone", method: "POST" },
+    );
+  }, [loaderData?.timezone, loaderData?.browserTimeZone, fetcher.state, fetcher.submit]);
+
   return <Outlet />;
 }

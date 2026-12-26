@@ -1,6 +1,7 @@
 import Avatar from "~/components/avatar";
 import { TableCell } from "~/components/table";
 import { formatTimeDelta } from "~/utils/time";
+import { useDateTime } from "~/utils/use-date-time";
 
 import type { UnlinkedHeadscaleUser } from "../overview";
 import HeadscaleUserMenu from "./headscale-user-menu";
@@ -24,6 +25,7 @@ export default function HeadscaleUserRow({
   const displayName = user.displayName || user.name;
   const displayUsername =
     user.displayName && user.displayName !== user.name ? user.name : undefined;
+  const { formatDateTime } = useDateTime();
 
   return (
     <tr className="group">
@@ -45,7 +47,7 @@ export default function HeadscaleUserRow({
         </div>
       </TableCell>
       <TableCell className="text-muted whitespace-nowrap">
-        <span suppressHydrationWarning title={new Date(user.createdAt).toLocaleString()}>
+        <span suppressHydrationWarning title={formatDateTime(new Date(user.createdAt))}>
           {formatTimeDelta(new Date(user.createdAt))}
         </span>
       </TableCell>
