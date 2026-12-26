@@ -163,6 +163,7 @@ export interface ListenerOptions {
 export function composeListener(opts: ListenerOptions): RequestListener {
   const log = opts.logger ?? defaultLogger;
   const basename = opts.basename;
+  const redirectTarget = basename.endsWith("/") ? basename : `${basename}/`;
   const serveStatic = opts.staticRoot
     ? createStaticHandler({
         root: opts.staticRoot,
@@ -174,11 +175,18 @@ export function composeListener(opts: ListenerOptions): RequestListener {
 
   return async (req, res) => {
     try {
-      const url = URL.parse(req.url ?? "", "http://localhost");
-      if (url?.pathname === basename) {
-        res.writeHead(302, { Location: `${basename}/${url.search}` });
-        res.end();
-        return;
+      const url = req.url ? URL.parse(req.url, "http://localhost") : null;
+      if (url && url.origin === "http://localhost") {
+        const isBareBasename = url.pathname === basename && !basename.endsWith("/");
+        const isRootRedirect =
+          url.pathname === "/" &&
+          redirectTarget !== "/" &&
+          (req.method === "GET" || req.method === "HEAD");
+        if (isBareBasename || isRootRedirect) {
+          res.writeHead(302, { Location: `${redirectTarget}${url.search}` });
+          res.end();
+          return;
+        }
       }
 
       const { assetManifest } = opts;
