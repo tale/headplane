@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/tale/headplane/internal/config"
 	"github.com/tale/headplane/internal/tsnet"
@@ -15,8 +16,9 @@ import (
 )
 
 type output struct {
-	Self  string                     `json:"self"`
-	Hosts map[string]json.RawMessage `json:"hosts"`
+	Self      string                     `json:"self"`
+	Connected bool                       `json:"connected"`
+	Hosts     map[string]json.RawMessage `json:"hosts"`
 }
 
 type errorOutput struct {
@@ -65,8 +67,15 @@ func main() {
 		os.Exit(0)
 	}()
 
+	// Tailscale can get stuck retrying on port 443 until the process restarts.
+	go func() {
+		agent.WaitStuck(func() error { return config.CheckControl(cfg) })
+		log.Fatal("Lost the connection to Headscale and can't reconnect, exiting to restart")
+	}()
+
 	// Each line on stdin triggers a sync. The line content is ignored.
 	for scanner.Scan() {
+		connected := agent.WaitConnected(5 * time.Second)
 		hosts, err := agent.FetchAllHostInfo(context.Background())
 		if err != nil {
 			enc.Encode(errorOutput{Error: err.Error()})
@@ -74,8 +83,9 @@ func main() {
 		}
 
 		enc.Encode(output{
-			Self:  agent.ID,
-			Hosts: hosts,
+			Self:      agent.ID,
+			Connected: connected,
+			Hosts:     hosts,
 		})
 	}
 }

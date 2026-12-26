@@ -1,5 +1,11 @@
 # Next
 
+## Fixes
+
+- The agent reconnects after Headscale restarts when `headscale.url` is a plain `http://` address with a hostname, such as `http://headscale:8080`. Previously it kept retrying on port 443 until Headplane restarted, while machine details went stale and the agent page still showed it as healthy. A sync without a connection to Headscale now counts as failed (closes [#661](https://github.com/tale/headplane/issues/661)).
+
+---
+
 # 0.8.3 (December 12, 2026)
 
 ## Fixes
