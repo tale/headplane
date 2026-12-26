@@ -98,9 +98,11 @@ without extra configuration.
 ## Separate domains
 
 Headplane and Headscale can also live on different domains, such as
-`headplane.example.com` and `headscale.example.com`. Everything works the same
-except [Browser SSH](/features/ssh), which connects from the browser straight
-to Headscale. Its WebSocket connections aren't subject to CORS, but it first
+`headplane.example.com` and `headscale.example.com`. When Headplane receives a
+`GET` or `HEAD` request for `/`, it redirects to the configured base path with
+a trailing slash (`/admin/` by default), so no extra proxy redirect rule is
+needed. Everything works the same except [Browser SSH](/features/ssh), which
+connects from the browser straight to Headscale. Its WebSocket connections aren't subject to CORS, but it first
 fetches Headscale's public key with a plain cross-origin request, so
 Headscale's responses need an `Access-Control-Allow-Origin` header with
 Headplane's origin. In Caddy:
