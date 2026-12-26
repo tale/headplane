@@ -100,9 +100,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
         dns: auth.can(principal, Capabilities.read_network),
         machines: auth.can(principal, Capabilities.read_machines),
         policy: auth.can(principal, Capabilities.read_policy),
-        settings: auth.can(principal, Capabilities.read_feature),
-        // Settings > Auth keys works without read_feature for self-service keys.
-        authKeys:
+        settings:
           auth.can(principal, Capabilities.generate_authkeys) ||
           auth.can(principal, Capabilities.generate_own_authkeys),
         ui: auth.can(principal, Capabilities.ui_access),

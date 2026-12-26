@@ -95,11 +95,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     magic,
     nodes,
     populatedNodes,
-    // Self-service keys count too: viewers and auditors make their own auth keys
-    // (Settings > Auth keys), so the Add machine menu should lead them there.
-    preAuth:
-      auth.can(principal, Capabilities.generate_authkeys) ||
-      auth.can(principal, Capabilities.generate_own_authkeys),
     publicServer: config.headscale.public_url,
     server: config.headscale.url,
     supportsNodeOwnerChange: supportsNodeOwnerChange,
@@ -256,11 +251,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
       <PageHeader
         actions={
           <NewMachine
-            disabledKeys={[
-              ...(loaderData.writable ? [] : ["register"]),
-              ...(loaderData.preAuth ? [] : ["pre-auth"]),
-            ]}
-            isDisabled={!loaderData.writable && !loaderData.preAuth}
+            canRegister={loaderData.writable}
             server={loaderData.publicServer ?? loaderData.server}
             users={loaderData.users}
           />

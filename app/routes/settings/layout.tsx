@@ -12,14 +12,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const principal = await auth.require(request);
   const headscaleConfig = context.get(headscaleConfigContext);
 
-  // Viewers reach Settings for their own auth keys; the sidebar lists the other
-  // pages only for read_feature roles, as the Settings tab did before. This is
-  // navigation only: each page's own loader decides who may open it.
-  const canReadFeatures = auth.can(principal, Capabilities.read_feature);
   return {
-    canReadFeatures,
     hasRestrictions:
-      canReadFeatures && headscaleConfig.writable() && headscaleConfig.hasOIDCConfig(),
+      auth.can(principal, Capabilities.read_feature) &&
+      headscaleConfig.writable() &&
+      headscaleConfig.hasOIDCConfig(),
   };
 }
 
@@ -29,17 +26,13 @@ export default function Layout({ loaderData }: Route.ComponentProps) {
     ...(loaderData.hasRestrictions
       ? [{ to: "/settings/restrictions", label: "Sign-in restrictions" }]
       : []),
-    ...(loaderData.canReadFeatures ? [{ to: "/settings/agent", label: "Agent" }] : []),
+    { to: "/settings/agent", label: "Agent" },
   ];
 
   return (
     <>
       <PageHeader
-        description={
-          loaderData.canReadFeatures
-            ? "How machines join your tailnet, who can sign in, and the Headplane agent."
-            : "Auth keys add your machines to the tailnet."
-        }
+        description="How machines join your tailnet, who can sign in, and the Headplane agent."
         title="Settings"
       />
       <div className="grid gap-x-12 gap-y-6 md:grid-cols-[11rem_minmax(0,1fr)]">
