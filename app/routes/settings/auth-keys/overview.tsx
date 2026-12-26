@@ -14,6 +14,7 @@ import {
 } from "~/server/context";
 import { usersResource } from "~/server/headscale/live-store";
 import { isUserPrincipal } from "~/server/web/auth";
+import { ownsHeadscaleUser } from "~/server/web/headscale-identity";
 import { Capabilities } from "~/server/web/roles";
 import type { PreAuthKey } from "~/types";
 import type { User } from "~/types/User";
@@ -33,8 +34,27 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const { principal, api } = await getRequestApi(request);
 
+  const canGenerateAny = auth.can(principal, Capabilities.generate_authkeys);
+  const canGenerateOwn = auth.can(principal, Capabilities.generate_own_authkeys);
+
+  if (!canGenerateAny && !canGenerateOwn) {
+    return {
+      access: false,
+      currentHeadscaleUserId: undefined,
+      currentSubject: undefined,
+      keys: [],
+      missing: [],
+      selfServiceOnly: false,
+      url: config.headscale.public_url ?? config.headscale.url,
+      users: [],
+    };
+  }
+
+  // Self-service users only see their own user and its keys.
   const usersSnap = await headscaleLiveStore.get(usersResource, api);
-  const users = usersSnap.data;
+  const users = canGenerateAny
+    ? usersSnap.data
+    : usersSnap.data.filter((user) => ownsHeadscaleUser(principal, user));
 
   let keys: { user: User | null; preAuthKeys: PreAuthKey[] }[];
   let missing: { user: User; error: unknown }[] = [];
@@ -60,7 +80,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
     keys = [];
     const tagOnly = keysByUser.get(null);
-    if (tagOnly?.length) {
+    if (canGenerateAny && tagOnly?.length) {
       keys.push({ preAuthKeys: tagOnly, user: null });
     }
     for (const user of users) {
@@ -97,11 +117,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       .map(({ user, error }) => ({ error, user }));
   }
 
-  const canGenerateAny = auth.can(principal, Capabilities.generate_authkeys);
-  const canGenerateOwn = auth.can(principal, Capabilities.generate_own_authkeys);
-
   return {
-    access: canGenerateAny || canGenerateOwn,
+    access: true,
     currentHeadscaleUserId: isUserPrincipal(principal) ? principal.user.headscaleUserId : undefined,
     currentSubject: isUserPrincipal(principal) ? principal.user.subject : undefined,
     keys,

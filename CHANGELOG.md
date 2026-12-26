@@ -8,6 +8,7 @@
 - A tab left open after its session expires no longer causes a server error each time it retries live updates. The stream now answers 401, and the next page load goes to the sign-in page.
 - Changes to Headscale's settings keep working after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
 - Removing a DNS record no longer removes every other record with the same name and type. A domain can also have several records of the same type with different addresses (closes [#660](https://github.com/tale/headplane/issues/660)).
+- The auth keys page only shows people with self-service keys, like auditors and viewers, their own keys. Previously it sent every user's keys to anyone signed in, in full on Headscale 0.27, even when the page itself said they had no access.
 
 ---
 
