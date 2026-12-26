@@ -37,6 +37,7 @@ export default [
       index("routes/settings/overview.tsx"),
       layout("routes/settings/layout.tsx", [
         route("/auth-keys", "routes/settings/auth-keys/overview.tsx"),
+        route("/api-keys", "routes/settings/api-keys/overview.tsx"),
         route("/restrictions", "routes/settings/restrictions/overview.tsx"),
         route("/agent", "routes/settings/agent.tsx"),
       ]),

@@ -47,9 +47,26 @@ new one.
 `oidc.headscale_api_key` is the old name for this option. It still works when
 `headscale.api_key` isn't set, but it's deprecated.
 
+## Managing keys from Headplane
+
+Owners can manage the tailnet's API keys under **Settings → API keys** without
+opening a terminal. The page lists every key by its prefix, when it was
+created, when it was last used (when Headscale reports it) and when it expires.
+**Create key** makes a new one and shows the full key once, since Headscale
+never shows it again. Keys that are no longer needed can be expired, which stops
+them working right away, or deleted outright.
+
+Headplane marks the key it's configured with as **Headplane's key** and the key
+the current session signed in with as **This session**. Both stay listed but
+can't be expired or deleted from this page, because that would cut Headplane, or
+the current session, off from Headscale.
+
 ## Rotating the server's key
 
-1. Create a new key with `headscale apikeys create --expiration 365d`.
+1. Create a new key with `headscale apikeys create --expiration 365d`, or under
+   **Settings → API keys**.
 2. Set it as `headscale.api_key` and restart Headplane.
 3. Find the old key's prefix with `headscale apikeys list`, then expire it with
-   `headscale apikeys expire --prefix <prefix>`.
+   `headscale apikeys expire --prefix <prefix>`, or expire it under
+   **Settings → API keys** (signing in with another credential first if the
+   current session uses the old key).
