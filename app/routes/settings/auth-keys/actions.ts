@@ -4,7 +4,7 @@ import { authContext, requestApiContext } from "~/server/context";
 import { ActionError, createAction } from "~/server/web/actions";
 import { ownsHeadscaleUser } from "~/server/web/headscale-identity";
 import { Capabilities } from "~/server/web/roles";
-import { list, ok } from "~/utils/form";
+import { invalid, list, ok, parseValues } from "~/utils/form";
 
 const id = v.pipe(v.string(), v.minLength(1));
 const switchValue = v.pipe(
@@ -16,13 +16,15 @@ const switchValue = v.pipe(
 // a plain integer (locale grouping, unit suffixes) is malformed. Parsing it
 // leniently gives an Invalid Date or, for dot-grouping locales, a silently
 // truncated expiry.
+const MAX_EXPIRY_DAYS = 365_000;
+
 const expiryDays = v.pipe(
   v.string(),
   v.trim(),
   v.regex(/^\d+$/, "Enter a whole number of days."),
   v.transform(Number),
   v.minValue(1, "Enter at least 1 day."),
-  v.maxValue(365_000, "Enter at most 365,000 days."),
+  v.maxValue(MAX_EXPIRY_DAYS, "Enter at most 365,000 days."),
 );
 
 export const authKeysAction = createAction({
@@ -53,7 +55,8 @@ export const authKeysAction = createAction({
       fields: {
         user_id: v.optional(v.string()),
         tags: list(),
-        expiry: expiryDays,
+        expiry: v.optional(v.string(), ""),
+        no_expiry: switchValue,
         reusable: switchValue,
         ephemeral: switchValue,
       },
@@ -77,8 +80,17 @@ export const authKeysAction = createAction({
           await requireOwnUser(user);
         }
 
+        let days = MAX_EXPIRY_DAYS;
+        if (!input.no_expiry) {
+          const parsed = parseValues(expiryDays, input.expiry);
+          if (!parsed.ok) {
+            return invalid({ expiry: parsed.errors.form });
+          }
+          days = parsed.data;
+        }
+
         const expiration = new Date();
-        expiration.setDate(expiration.getDate() + input.expiry);
+        expiration.setDate(expiration.getDate() + days);
 
         const key = await api.preAuthKeys.create({
           user,

@@ -94,6 +94,7 @@ interface AuthKeyFieldsProps {
 // Kept separate so its state resets each time the dialog opens.
 function AuthKeyFields({ users, selfServiceOnly, currentUser }: AuthKeyFieldsProps) {
   const [isTagOnly, setIsTagOnly] = useState(false);
+  const [noExpiry, setNoExpiry] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
 
   if (selfServiceOnly && !currentUser) {
@@ -162,7 +163,15 @@ function AuthKeyFields({ users, selfServiceOnly, currentUser }: AuthKeyFieldsPro
         max={365_000}
         min={1}
         name="expiry"
-        required
+        disabled={noExpiry}
+        required={!noExpiry}
+      />
+      <SwitchField
+        checked={noExpiry}
+        description="Sets a 1,000-year expiry, since Headscale doesn't support keys without one. Single-use keys still work only once."
+        label="Never expires"
+        name="no_expiry"
+        onCheckedChange={setNoExpiry}
       />
       <SwitchField
         description="The key can sign in more than one device."

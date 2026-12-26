@@ -60,6 +60,29 @@ describe("auth key expiry", () => {
     expect(days).toBe(365_000);
   });
 
+  test("creates a 1,000-year key when Never expires is enabled with expiry omitted", async () => {
+    const { cookie } = await app.signIn("admin");
+    const result = await app.call(action, "/settings/auth-keys", {
+      as: cookie,
+      form: { intent: "create", user_id: alice.id, no_expiry: "on" },
+    });
+
+    expect(statusOf(result)).toBe(200);
+    const [key] = await keysFor(alice);
+    const days = Math.round((new Date(key.expiration).getTime() - Date.now()) / 86_400_000);
+    expect(days).toBe(365_000);
+
+    const data = (await app.call(loader, "/settings/auth-keys", {
+      as: cookie,
+    })) as Awaited<ReturnType<typeof loader>>;
+    const listed = data.keys.flatMap(({ preAuthKeys }) => preAuthKeys).find((k) => k.id === key.id);
+    expect(listed?.expired).toBe(false);
+
+    expect(statusOf(await expire(cookie, { key_id: key.id, user_id: alice.id }))).toBe(200);
+    const [expired] = await keysFor(alice);
+    expect(new Date(expired.expiration).getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   // Values >= 1000 used to be submitted through Intl.NumberFormat, which groups
   // digits differently per locale. Leniently parsing those either produced an
   // Invalid Date (500) or, for dot-grouping locales, a silently wrong expiry.
