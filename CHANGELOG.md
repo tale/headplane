@@ -9,6 +9,7 @@
 - Changes to Headscale's settings keep working after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
 - Removing a DNS record no longer removes every other record with the same name and type. A domain can also have several records of the same type with different addresses (closes [#660](https://github.com/tale/headplane/issues/660)).
 - The auth keys page only shows people with self-service keys, like auditors and viewers, their own keys. Previously it sent every user's keys to anyone signed in, in full on Headscale 0.27, even when the page itself said they had no access.
+- Auditors and viewers can no longer create tagged auth keys, or expire someone else's key by submitting the form directly. A tag can grant a machine more access in the policy, so tagging a key now needs permission to create keys for anyone.
 
 ---
 

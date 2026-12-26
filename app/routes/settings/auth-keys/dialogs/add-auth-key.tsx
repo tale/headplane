@@ -169,15 +169,17 @@ export default function AddAuthKey({
             />
           )}
 
-          <Input
-            className="mb-2"
-            description="Comma-separated tags (e.g. server, prod). The tag: prefix is added automatically."
-            required={tagOnly}
-            label="ACL Tags"
-            onChange={(value) => setTags(value)}
-            placeholder="server, prod"
-            value={tags}
-          />
+          {!selfServiceOnly && (
+            <Input
+              className="mb-2"
+              description="Comma-separated tags (e.g. server, prod). The tag: prefix is added automatically."
+              required={tagOnly}
+              label="ACL Tags"
+              onChange={(value) => setTags(value)}
+              placeholder="server, prod"
+              value={tags}
+            />
+          )}
           <NumberInput
             defaultValue={90}
             description="Set this key to expire after a certain number of days."

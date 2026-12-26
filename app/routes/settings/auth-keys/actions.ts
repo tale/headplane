@@ -1,8 +1,7 @@
 import { data } from "react-router";
 
 import { authContext, requestApiContext } from "~/server/context";
-import { isUserPrincipal } from "~/server/web/auth";
-import { getOidcSubject } from "~/server/web/headscale-identity";
+import { ownsHeadscaleUser } from "~/server/web/headscale-identity";
 import { Capabilities } from "~/server/web/roles";
 import type { PreAuthKey } from "~/types";
 
@@ -29,11 +28,7 @@ export async function authKeysAction({ request, context }: Route.ActionArgs) {
     if (!targetUser) {
       throw data("User not found.", { status: 404 });
     }
-    const targetSubject = getOidcSubject(targetUser);
-    const ownsTarget =
-      isUserPrincipal(principal) &&
-      (principal.user.headscaleUserId === userId || targetSubject === principal.user.subject);
-    if (!ownsTarget) {
+    if (!ownsHeadscaleUser(principal, targetUser)) {
       throw data("You do not have permission to manage this user's pre-auth keys", {
         status: 403,
       });
@@ -60,6 +55,13 @@ export async function authKeysAction({ request, context }: Route.ActionArgs) {
       if (!user && aclTags.length === 0) {
         return data("Must specify either a user or ACL tags.", {
           status: 400,
+        });
+      }
+
+      // A tag would grant the machine that tag's access in the policy.
+      if (!canGenerateAny && (!user || aclTags.length > 0)) {
+        throw data("You do not have permission to create tagged pre-auth keys", {
+          status: 403,
         });
       }
 
@@ -131,6 +133,19 @@ export async function authKeysAction({ request, context }: Route.ActionArgs) {
       }
 
       await checkSelfServiceOwnership(user);
+
+      // The submitted user doesn't prove the submitted key is theirs.
+      if (!canGenerateAny) {
+        const ownKeys = await api.preAuthKeys.listForUser(user);
+        const ownKey = ownKeys.find((candidate) => candidate.id === keyId);
+        if (!ownKey) {
+          throw data("Pre-auth key not found.", { status: 404 });
+        }
+
+        await api.preAuthKeys.expire(ownKey);
+        return data("Pre-auth key expired");
+      }
+
       // `user` here is the Headscale numeric user id (form field is wired
       // from User.id). Pre-0.28 expire posts a uint64 `user` field, which
       // the API layer reads from `key.user?.id`. Headscale 0.28+ only
