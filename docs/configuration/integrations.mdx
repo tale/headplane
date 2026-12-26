@@ -67,7 +67,8 @@ Headscale reloads only its ACL policy on `SIGHUP`. Every other setting in
 DNS records are the exception: Headplane can edit them with a read-only
 `config.yaml` when the JSON file at `dns.extra_records_path` is writable.
 Headscale watches that file, so record changes apply right away, without an
-integration or a restart.
+integration or a restart. Use the up and down arrows on the **DNS** page to
+reorder records; Headplane saves the new order in the JSON file.
 
 ```yaml
 # Headscale's config.yaml
