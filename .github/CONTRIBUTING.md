@@ -17,11 +17,18 @@ for me to review and merge your contributions.
   would like to contribute examples for setting up Headplane, please open a PR
   and I will review it and possibly make changes.
 
-- **Code Contributions**: Code contributions are done via PRs but _must_ be
-  linked to an issue or a feature request (you can make one if it doesn't exist).
-  Please tag them with the appropriate labels when opening an issue or PR.
+- **Bug Fixes**: Open a PR. For anything beyond a small fix, link the issue it
+  solves (you can make one if it doesn't exist).
+
+- **Features**: Open a feature request before writing code. I may close feature
+  PRs I haven't agreed to without a review, even good ones, because I have to
+  maintain whatever gets merged. I can be slow to reply, and no reply isn't a yes.
 
 ### Code Contribution Restrictions
+
+- **Know Your Code**: Using AI is fine, but run the change yourself and be ready
+  to explain it. I will close PRs that haven't been tested or that answer review
+  comments with pasted AI output.
 
 - **No Large Refactors**: I am not interested in large refactors of the codebase
   because I've already had do to this a lot and it becomes a headache to review,
@@ -45,9 +52,8 @@ as a linter and formatter for the TypeScript, while Go's default formatting and
 lint tooling are used within `cmd/` code. I've setup a git hook to run
 before commit to make these changes automatically.
 
-> All of these guidelines are fairly simple to follow and are flexible if needed.
-> I won't automatically close PRs or issues if they don't follow these rules,
-> but instead we can discuss them and see if we can come to a compromise.
+> If a PR is closed for not following these guidelines, it isn't personal.
+> Open or comment on the issue and we can discuss it there.
 
 ### Contribution Tooling
 
