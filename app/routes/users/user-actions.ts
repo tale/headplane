@@ -4,7 +4,7 @@ import { authContext, headscaleLiveStoreContext, requestApiContext } from "~/ser
 import { isDataWithApiError } from "~/server/headscale/api/error-client";
 import { usersResource } from "~/server/headscale/live-store";
 import { isUserPrincipal } from "~/server/web/auth";
-import { Capabilities } from "~/server/web/roles";
+import { Capabilities, Roles } from "~/server/web/roles";
 import type { Role } from "~/server/web/roles";
 import { isValidGroupName, parsePolicy, serializePolicy, setUserGroups } from "~/utils/acl-policy";
 import { validateUsername } from "~/utils/user";
@@ -108,6 +108,11 @@ export async function userAction({ request, context }: Route.ActionArgs) {
         throw data("Missing `headplane_user_id` or `new_role` in the form data.", {
           status: 400,
         });
+      }
+
+      // Ownership only moves through `transfer_ownership`.
+      if (newRole === "owner" || !Object.hasOwn(Roles, newRole)) {
+        throw data("Invalid `new_role` in the form data.", { status: 400 });
       }
 
       const result = await auth.reassignUser(headplaneUserId, newRole as Role);

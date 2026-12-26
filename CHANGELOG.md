@@ -15,6 +15,7 @@
 - The auth keys page only shows people with self-service keys, like auditors and viewers, their own keys. Previously it sent every user's keys to anyone signed in, in full on Headscale 0.27, even when the page itself said they had no access.
 - Auditors and viewers can no longer create tagged auth keys, or expire someone else's key by submitting the form directly. A tag can grant a machine more access in the policy, so tagging a key now needs permission to create keys for anyone.
 - Auditors, viewers and members could change anything about their own machines by submitting the form directly, including tags, which can grant a machine more access in the policy. Now auditors and viewers can only rename, expire and remove their own machines, and members can't manage machines at all.
+- Changing someone's role can no longer make them an owner. Previously an admin or IT admin could make themselves one by submitting the form directly. Ownership only moves when the owner transfers it.
 
 ---
 
