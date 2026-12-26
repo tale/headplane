@@ -14,7 +14,7 @@ export interface Machine {
   lastSeen: string;
   expiry: string | null;
 
-  preAuthKey?: PreAuthKey;
+  preAuthKey?: Pick<PreAuthKey, "ephemeral">;
 
   createdAt: string;
   registerMethod:

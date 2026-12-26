@@ -16,6 +16,7 @@
 - Auditors and viewers can no longer create tagged auth keys, or expire someone else's key by submitting the form directly. A tag can grant a machine more access in the policy, so tagging a key now needs permission to create keys for anyone.
 - Auditors, viewers and members could change anything about their own machines by submitting the form directly, including tags, which can grant a machine more access in the policy. Now auditors and viewers can only rename, expire and remove their own machines, and members can't manage machines at all.
 - Changing someone's role can no longer make them an owner. Previously an admin or IT admin could make themselves one by submitting the form directly. Ownership only moves when the owner transfers it.
+- The machines pages no longer send the auth key a machine joined with to the browser. Previously anyone who could view machines could read it, in full on Headscale 0.27 and for keys created before 0.28.
 
 ---
 
