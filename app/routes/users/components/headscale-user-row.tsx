@@ -11,7 +11,6 @@ interface HeadscaleUserRowProps {
   writable?: boolean;
   canEditGroups?: boolean;
   policyGroups?: string[];
-  policyHasComments?: boolean;
 }
 
 export default function HeadscaleUserRow({
@@ -19,7 +18,6 @@ export default function HeadscaleUserRow({
   writable,
   canEditGroups,
   policyGroups,
-  policyHasComments,
 }: HeadscaleUserRowProps) {
   const displayName = user.displayName || user.name;
   const displayUsername =
@@ -57,7 +55,6 @@ export default function HeadscaleUserRow({
           <HeadscaleUserMenu
             canEditGroups={canEditGroups}
             policyGroups={policyGroups}
-            policyHasComments={policyHasComments}
             user={user}
           />
         ) : null}
