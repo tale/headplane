@@ -1,5 +1,7 @@
 # Next
 
+# 0.8.4 (December 26, 2026)
+
 ## Upgrading
 
 - Auditors and viewers can no longer change tags, routes, key expiry or the owner of their own machines. Anyone who needs to should have a role that manages machines, such as IT admin.
@@ -17,6 +19,8 @@
 - Fixed the Docker integration losing Headscale after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
 - Fixed server errors from tabs left open after their session expires.
 - Fixed the last sign-in time staying empty after a first SSO sign-in.
+
+---
 
 # 0.8.3 (December 12, 2026)
 
