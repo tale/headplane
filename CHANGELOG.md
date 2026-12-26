@@ -6,19 +6,17 @@
 
 ## Fixes
 
-- Fixed admins and IT admins being able to make themselves owner.
-- Fixed the auth keys page sending every user's keys to anyone signed in.
-- Fixed the machines page sending the auth keys that each machine joined the tailnet with.
-- Auditors and viewers can no longer create tagged auth keys or expire other people's keys.
-- Auditors and viewers can now only rename, expire and remove their own machines. Members can't manage machines at all.
+- Fixed admins and IT admins being able to make themselves owner ([GHSA-j856-qcm2-p284](https://github.com/tale/headplane/security/advisories/GHSA-j856-qcm2-p284)).
+- Fixed the auth keys page sending every user's keys to anyone signed in ([GHSA-5pp7-gqm9-w3w9](https://github.com/tale/headplane/security/advisories/GHSA-5pp7-gqm9-w3w9)).
+- Fixed the machines page sending the auth keys that each machine joined the tailnet with ([GHSA-5pp7-gqm9-w3w9](https://github.com/tale/headplane/security/advisories/GHSA-5pp7-gqm9-w3w9)).
+- Auditors and viewers can no longer create tagged auth keys or expire other people's keys ([GHSA-mxj8-76rx-3rw7](https://github.com/tale/headplane/security/advisories/GHSA-mxj8-76rx-3rw7)).
+- Auditors and viewers can now only rename, expire and remove their own machines. Members can't manage machines at all ([GHSA-9gqw-6fr2-9c5q](https://github.com/tale/headplane/security/advisories/GHSA-9gqw-6fr2-9c5q)).
 - Session cookies are now `HttpOnly` (closes [#694](https://github.com/tale/headplane/issues/694)).
 - Fixed the agent not reconnecting after Headscale restarts when `headscale.url` uses plain `http://` (closes [#661](https://github.com/tale/headplane/issues/661)).
 - Fixed removing a DNS record also removing others with the same name and type (closes [#660](https://github.com/tale/headplane/issues/660)).
 - Fixed the Docker integration losing Headscale after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
 - Fixed server errors from tabs left open after their session expires.
 - Fixed the last sign-in time staying empty after a first SSO sign-in.
-
----
 
 # 0.8.3 (December 12, 2026)
 
