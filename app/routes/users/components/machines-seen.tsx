@@ -1,10 +1,12 @@
 import { formatTimeDelta } from "~/utils/time";
+import { useDateTime } from "~/utils/use-date-time";
 
 interface MachinesSeenProps {
   machines: { online: boolean; lastSeen: string }[];
 }
 
 export default function MachinesSeen({ machines }: MachinesSeenProps) {
+  const { formatDateTime } = useDateTime();
   if (machines.length === 0) {
     return <span className="text-muted">No machines</span>;
   }
@@ -15,7 +17,7 @@ export default function MachinesSeen({ machines }: MachinesSeenProps) {
 
   const lastSeen = new Date(Math.max(...machines.map((m) => new Date(m.lastSeen).getTime())));
   return (
-    <span className="text-muted" suppressHydrationWarning title={lastSeen.toLocaleString()}>
+    <span className="text-muted" suppressHydrationWarning title={formatDateTime(lastSeen)}>
       {formatTimeDelta(lastSeen)}
     </span>
   );

@@ -18,6 +18,7 @@ import * as hinfo from "~/utils/host-info";
 import { isNoExpiry, type PopulatedNode } from "~/utils/node-info";
 import { formatTimeDelta } from "~/utils/time";
 import toast from "~/utils/toast";
+import { useDateTime } from "~/utils/use-date-time";
 import { getUserDisplayName, isTaggedDevicesUser } from "~/utils/user";
 
 import MenuOptions from "./menu";
@@ -48,6 +49,7 @@ export default function MachineRow({
   supportsDisablingKeyExpiry,
 }: Props) {
   const uiTags = useMemo(() => uiTagsForNode(node, isAgent), [node, isAgent]);
+  const { formatDateTime } = useDateTime();
 
   const addresses = useMemo(() => {
     const list = node.ipAddresses.map((ip) => ({
@@ -155,7 +157,7 @@ export default function MachineRow({
           <span
             className="text-muted"
             suppressHydrationWarning
-            title={new Date(node.lastSeen).toLocaleString()}
+            title={formatDateTime(new Date(node.lastSeen))}
           >
             {formatTimeDelta(new Date(node.lastSeen))}
           </span>

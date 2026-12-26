@@ -1,4 +1,13 @@
-import { Check, CircleQuestionMark, Menu as MenuIcon, Monitor, Moon, Sun } from "lucide-react";
+import {
+  Check,
+  CircleQuestionMark,
+  Globe,
+  Menu as MenuIcon,
+  Monitor,
+  Moon,
+  Server,
+  Sun,
+} from "lucide-react";
 import {
   NavLink,
   unstable_useRoute as useRoute,
@@ -13,6 +22,7 @@ import LogoMark from "~/components/logo-mark";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "~/components/menu";
 import cn from "~/utils/cn";
 import type { ColorScheme } from "~/utils/color-scheme";
+import type { TimezonePreference } from "~/utils/timezone";
 
 export interface HeaderProps {
   user: {
@@ -51,12 +61,22 @@ const colorSchemes = [
   icon: typeof Monitor;
 }>;
 
+const timezoneOptions = [
+  { value: "server", label: "Server time", icon: Server },
+  { value: "local", label: "Local time", icon: Globe },
+] as const satisfies ReadonlyArray<{
+  value: TimezonePreference;
+  label: string;
+  icon: typeof Server;
+}>;
+
 export default function Header({ user, access, configAvailable }: HeaderProps) {
   const submit = useSubmit();
   const navigate = useNavigate();
   const showTabs = access.ui;
   const rootRoute = useRoute("root");
   const currentColorScheme: ColorScheme = rootRoute?.loaderData?.colorScheme ?? "system";
+  const currentTimezone: TimezonePreference = rootRoute?.loaderData?.timezone ?? "server";
   // useLocation returns the path with the basename already stripped, which is
   // what `redirect()` expects — react-router re-applies the basename when
   // following the redirect on the client.
@@ -171,6 +191,30 @@ export default function Header({ user, access, configAvailable }: HeaderProps) {
                     <Icon className="size-4" />
                     <span className="flex-1">{label}</span>
                     {currentColorScheme === value && <Check className="size-4" />}
+                  </div>
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              {timezoneOptions.map(({ value, label, icon: Icon }) => (
+                <MenuItem
+                  key={value}
+                  onClick={() =>
+                    submit(
+                      {
+                        timezone: value,
+                        ...(value === "local"
+                          ? { zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+                          : {}),
+                        returnTo,
+                      },
+                      { action: "/api/timezone", method: "POST" },
+                    )
+                  }
+                >
+                  <div className="flex items-center gap-x-2">
+                    <Icon className="size-4" />
+                    <span className="flex-1">{label}</span>
+                    {currentTimezone === value && <Check className="size-4" />}
                   </div>
                 </MenuItem>
               ))}

@@ -20,7 +20,9 @@ const modules = import.meta.glob<RouteModule>("/app/{routes,layout}/**/*.{ts,tsx
 const PUBLIC = new Set([
   "routes/util/healthz.ts",
   "routes/util/info.ts",
+  // Presentation preferences only; neither action exposes tailnet data.
   "routes/util/color-scheme.ts",
+  "routes/util/timezone.ts",
   "routes/util/redirect.ts",
   "routes/auth/login/page.tsx",
   "routes/auth/logout.ts",

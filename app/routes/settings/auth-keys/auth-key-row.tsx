@@ -2,6 +2,7 @@ import Chip from "~/components/chip";
 import { TableCell } from "~/components/table";
 import type { PreAuthKey, User } from "~/types";
 import { formatTimeDelta, formatTimeUntil } from "~/utils/time";
+import { useDateTime } from "~/utils/use-date-time";
 import { getUserDisplayName } from "~/utils/user";
 
 import ExpireAuthKey from "./dialogs/expire-auth-key";
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export default function AuthKeyRow({ authKey, user }: Props) {
+  const { formatDateTime } = useDateTime();
   const createdAt = new Date(authKey.createdAt);
   const expiration = new Date(authKey.expiration);
   const isPastExpiry = authKey.expired;
@@ -37,14 +39,14 @@ export default function AuthKeyRow({ authKey, user }: Props) {
       <TableCell
         className={isPastExpiry ? "text-muted whitespace-nowrap" : "whitespace-nowrap"}
         suppressHydrationWarning
-        title={expiration.toLocaleString()}
+        title={formatDateTime(expiration)}
       >
         {isPastExpiry ? `Expired ${formatTimeDelta(expiration)}` : formatTimeUntil(expiration)}
       </TableCell>
       <TableCell
         className="text-muted whitespace-nowrap"
         suppressHydrationWarning
-        title={createdAt.toLocaleString()}
+        title={formatDateTime(createdAt)}
       >
         {formatTimeDelta(createdAt)}
       </TableCell>
