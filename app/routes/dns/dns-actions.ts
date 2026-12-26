@@ -146,12 +146,13 @@ export const dnsAction = createAction({
         const servers = input.split_domain
           ? (dns.splitDns[input.split_domain] ?? [])
           : dns.nameservers;
-        if (!servers.includes(input.nameserver)) {
+        const index = servers.indexOf(input.nameserver);
+        if (index === -1) {
           throw new ActionError("This nameserver isn't in the list anymore.");
         }
 
         // moveItem hands back the same list when there's nowhere to move.
-        const moved = moveItem(servers, input.nameserver, input.direction);
+        const moved = moveItem(servers, index, input.direction);
         if (moved === servers) {
           throw new ActionError(
             `This nameserver is already at the ${input.direction === "up" ? "top" : "bottom"}.`,
@@ -194,11 +195,12 @@ export const dnsAction = createAction({
     move_domain: {
       fields: { domain: v.string(), direction: v.picklist(["up", "down"]) },
       async handler(input, { dns, patchConfig }) {
-        if (!dns.searchDomains.includes(input.domain)) {
+        const index = dns.searchDomains.indexOf(input.domain);
+        if (index === -1) {
           throw new ActionError("This search domain isn't in the list anymore.");
         }
 
-        const moved = moveItem(dns.searchDomains, input.domain, input.direction);
+        const moved = moveItem(dns.searchDomains, index, input.direction);
         if (moved === dns.searchDomains) {
           throw new ActionError(
             `This search domain is already at the ${input.direction === "up" ? "top" : "bottom"}.`,
@@ -248,6 +250,37 @@ export const dnsAction = createAction({
 
         await config.removeDNS(record);
         return ok("Record removed");
+      },
+    },
+    move_record: {
+      fields: {
+        type: v.string(),
+        name: v.string(),
+        value: v.string(),
+        direction: v.picklist(["up", "down"]),
+      },
+      async handler(input, { config }) {
+        if (!config.recordsWritable()) {
+          throw recordsWriteError(config.hasRecordsFile());
+        }
+
+        const records = config.dnsRecords();
+        const record = { name: input.name, type: input.type, value: input.value };
+        const index = records.findIndex((r) => isSameRecord(r, record));
+        if (index === -1) {
+          throw new ActionError("This record isn't in the list anymore.");
+        }
+
+        // Headscale watches the records file, so no restart is needed.
+        const moved = moveItem(records, index, input.direction);
+        if (moved === records) {
+          throw new ActionError(
+            `This record is already at the ${input.direction === "up" ? "top" : "bottom"}.`,
+          );
+        }
+
+        await config.patchDNS(moved);
+        return ok();
       },
     },
   },

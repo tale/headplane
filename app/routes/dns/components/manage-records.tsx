@@ -5,6 +5,7 @@ import Link from "~/components/link";
 import Section, { RemoveButton, Row, RowList } from "~/components/section";
 
 import AddRecord from "../dialogs/add-record";
+import { useReorder } from "./reorder";
 
 interface Props {
   records: { name: string; type: "A" | string; value: string }[];
@@ -15,11 +16,16 @@ interface Props {
 
 export default function ManageRecords({ records, hasRecordsFile, isDisabled, isReadOnly }: Props) {
   const isLocked = isDisabled || isReadOnly;
+  const reorder = useReorder<Props["records"][number]>("move_record", {
+    fields: (record) => ({ name: record.name, type: record.type, value: record.value }),
+    label: (record) => `${record.name} (${record.type}, ${record.value})`,
+  });
+  const ordered = reorder.order(records);
 
   const conflicts = new Set(
-    records
+    ordered
       .filter((a) =>
-        records.some((b) => a.name === b.name && a.type === b.type && a.value !== b.value),
+        ordered.some((b) => a.name === b.name && a.type === b.type && a.value !== b.value),
       )
       .map((record) => `${record.name} (${record.type})`),
   );
@@ -52,6 +58,11 @@ export default function ManageRecords({ records, hasRecordsFile, isDisabled, isR
       }
       title="DNS records"
     >
+      {reorder.error && (
+        <Callout className="mb-3" variant="error">
+          {reorder.error}
+        </Callout>
+      )}
       {conflicts.size > 0 && (
         <Callout className="mb-4" title="Conflicting records" variant="warning">
           <p>These names have multiple addresses, but devices only resolve one.</p>
@@ -68,19 +79,23 @@ export default function ManageRecords({ records, hasRecordsFile, isDisabled, isR
         <p className="text-muted py-2.5 text-sm">No DNS records</p>
       ) : (
         <RowList>
-          {records.map((record) => (
+          {ordered.map((record, index) => (
             <Row
               action={
-                <ActionDialog
-                  description={`Devices stop resolving this name to ${record.value}.`}
-                  fields={{ name: record.name, type: record.type, value: record.value }}
-                  intent="remove_record"
-                  isDestructive
-                  submitLabel="Remove"
-                  title={`Remove the ${record.type} record for ${record.name}?`}
-                  trigger={<RemoveButton disabled={isLocked} />}
-                />
+                <div className="flex items-center gap-1">
+                  {!isLocked && ordered.length > 1 && reorder.controls(ordered, index)}
+                  <ActionDialog
+                    description={`Devices stop resolving this name to ${record.value}.`}
+                    fields={{ name: record.name, type: record.type, value: record.value }}
+                    intent="remove_record"
+                    isDestructive
+                    submitLabel="Remove"
+                    title={`Remove the ${record.type} record for ${record.name}?`}
+                    trigger={<RemoveButton disabled={isLocked} />}
+                  />
+                </div>
               }
+              className="group/row"
               key={`${record.name}-${record.type}-${record.value}`}
             >
               <span className="grid grid-cols-1 gap-x-4 font-mono text-xs sm:grid-cols-2">

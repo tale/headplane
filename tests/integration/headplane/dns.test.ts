@@ -134,6 +134,14 @@ describe("DNS settings", () => {
       value: "100.64.9.1",
       error: "This record isn't in the list anymore.",
     },
+    {
+      intent: "move_record",
+      type: "A",
+      name: "gone.tailnet.test",
+      value: "100.64.9.1",
+      direction: "up",
+      error: "This record isn't in the list anymore.",
+    },
   ])("refuses $intent of something that isn't there to change", async ({ error, ...form }) => {
     const before = await written();
     const records = await readFile(tailnet.server.recordsPath, "utf8");
@@ -170,14 +178,48 @@ describe("DNS settings", () => {
     expect((await written()).override_local_dns).toBe(false);
   });
 
-  test("a removed record leaves the others in the records file", async () => {
-    await dns({ intent: "add_record", type: "A", name: "a.tailnet.test", value: "100.64.9.1" });
-    await dns({ intent: "add_record", type: "AAAA", name: "a.tailnet.test", value: "fd7a::1" });
-    await dns({ intent: "remove_record", type: "A", name: "a.tailnet.test", value: "100.64.9.1" });
+  test("records can be added, reordered and removed", async () => {
+    const aaaa1 = { type: "AAAA", name: "a.tailnet.test", value: "fd7a::1" };
+    const b = { type: "A", name: "b.tailnet.test", value: "100.64.9.2" };
+    const aaaa2 = { type: "AAAA", name: "a.tailnet.test", value: "fd7a::2" };
+    const a4 = { type: "A", name: "a.tailnet.test", value: "100.64.9.1" };
 
+    await dns({ intent: "add_record", ...a4 });
+    await dns({ intent: "add_record", ...aaaa1 });
+    await dns({ intent: "remove_record", ...a4 });
+    expect(JSON.parse(await readFile(tailnet.server.recordsPath, "utf8"))).toEqual([aaaa1]);
+
+    await dns({ intent: "add_record", ...b });
+    await dns({ intent: "add_record", ...aaaa2 });
+    await dns({ intent: "add_record", ...a4 });
     expect(JSON.parse(await readFile(tailnet.server.recordsPath, "utf8"))).toEqual([
-      { type: "AAAA", name: "a.tailnet.test", value: "fd7a::1" },
+      aaaa1,
+      b,
+      aaaa2,
+      a4,
     ]);
+
+    const move = (record: Record<string, string>, direction: string) =>
+      dns({ intent: "move_record", ...record, direction });
+    // Initial: [aaaa1, b, aaaa2, a4]
+    // move(a4, "up") -> [aaaa1, b, a4, aaaa2]
+    // move(a4, "up") -> [aaaa1, a4, b, aaaa2]
+    // move(b, "down") -> [aaaa1, a4, aaaa2, b]
+    const ordered = [aaaa1, a4, aaaa2, b];
+
+    expect(statusOf(await move(a4, "up"))).toBe(200);
+    expect(statusOf(await move(a4, "up"))).toBe(200);
+    expect(statusOf(await move(b, "down"))).toBe(200);
+    expect(JSON.parse(await readFile(tailnet.server.recordsPath, "utf8"))).toEqual(ordered);
+    expect(await app.call(loader, "/dns", { as: owner })).toMatchObject({ extraRecords: ordered });
+
+    expect(errorsOf(await move(aaaa1, "up"))).toEqual({
+      form: "This record is already at the top.",
+    });
+    expect(errorsOf(await move(b, "down"))).toEqual({
+      form: "This record is already at the bottom.",
+    });
+    expect(JSON.parse(await readFile(tailnet.server.recordsPath, "utf8"))).toEqual(ordered);
   });
 
   test.for([
@@ -351,7 +393,7 @@ describe("DNS settings Headplane can't change", () => {
     expect(await readFile(configPath, "utf8")).toBe(before);
   });
 
-  test("records in a writable file can be added and removed with a read-only Headscale config", async () => {
+  test("records in a writable file can be added, reordered and removed with a read-only Headscale config", async () => {
     const existing = { name: "existing.tailnet.test", type: "A", value: "100.64.0.8" };
     const added = { name: "new.tailnet.test", type: "A", value: "100.64.0.9" };
     const recordsPath = await tempFile("extra-records.json", JSON.stringify([existing]));
@@ -369,6 +411,13 @@ describe("DNS settings Headplane can't change", () => {
     expect(statusOf(result), JSON.stringify(result)).toBe(200);
     expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([existing, added]);
 
+    const moved = await app.call(dnsAction, "/dns", {
+      as: cookie,
+      form: { intent: "move_record", ...added, direction: "up" },
+    });
+    expect(statusOf(moved)).toBe(200);
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([added, existing]);
+
     const removed = await app.call(dnsAction, "/dns", {
       as: cookie,
       form: { intent: "remove_record", ...added },
@@ -378,7 +427,7 @@ describe("DNS settings Headplane can't change", () => {
     expect(await readFile(configPath, "utf8")).toBe(before);
   });
 
-  test("records sharing a name and type are added and removed by address", async () => {
+  test("records sharing a name and type are added, reordered and removed by address", async () => {
     const first = { name: "web.tailnet.test", type: "A", value: "100.64.0.8" };
     const second = { name: "web.tailnet.test", type: "A", value: "100.64.0.9" };
     const recordsPath = await tempFile("extra-records.json", JSON.stringify([first]));
@@ -395,6 +444,13 @@ describe("DNS settings Headplane can't change", () => {
     });
     expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([first, second]);
 
+    const move = {
+      as: cookie,
+      form: { intent: "move_record", ...second, direction: "up" },
+    };
+    expect(statusOf(await app.call(dnsAction, "/dns", move))).toBe(200);
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([second, first]);
+
     const remove = { as: cookie, form: { intent: "remove_record", ...second } };
     expect(statusOf(await app.call(dnsAction, "/dns", remove))).toBe(200);
     expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([first]);
@@ -403,6 +459,13 @@ describe("DNS settings Headplane can't change", () => {
   test.for<Record<string, string>>([
     { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
     { intent: "remove_record", type: "A", name: "existing.tailnet.test", value: "100.64.0.8" },
+    {
+      intent: "move_record",
+      type: "A",
+      name: "existing.tailnet.test",
+      value: "100.64.0.8",
+      direction: "down",
+    },
   ])("a read-only DNS records file can't be changed ($intent)", async (form) => {
     const before = JSON.stringify([
       { name: "existing.tailnet.test", type: "A", value: "100.64.0.8" },
@@ -427,6 +490,13 @@ describe("DNS settings Headplane can't change", () => {
   test.for<Record<string, string>>([
     { intent: "add_record", type: "A", name: "new.tailnet.test", value: "100.64.0.9" },
     { intent: "remove_record", type: "A", name: "inline.tailnet.test", value: "100.64.0.8" },
+    {
+      intent: "move_record",
+      type: "A",
+      name: "inline.tailnet.test",
+      value: "100.64.0.8",
+      direction: "up",
+    },
   ])("records kept inline in the config can't be changed ($intent)", async (form) => {
     const { app, cookie, configPath } = await appFor({
       base_domain: "tailnet.test",
