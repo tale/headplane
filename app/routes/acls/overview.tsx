@@ -13,9 +13,9 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "~/components/tabs";
 import { isApiError } from "~/server/headscale/api/error-client";
 import {
   parsePolicy,
+  patchPolicy,
   policyDestinations,
   policySources,
-  serializePolicy,
   type Policy,
 } from "~/utils/acl-policy";
 import type { ActionResult } from "~/utils/form";
@@ -65,7 +65,7 @@ export default function Page({
   // The structured editors round-trip through the policy text, so the file
   // editor, the diff view and Save all work off one source of truth.
   function applyPolicy(next: Policy) {
-    setCodePolicy(serializePolicy(next));
+    setCodePolicy(patchPolicy(codePolicy, next, parsed.ok ? parsed.policy : undefined));
   }
 
   function structuredPanel(render: (value: Policy) => ReactNode) {
@@ -84,17 +84,7 @@ export default function Page({
       );
     }
 
-    return (
-      <div className="flex flex-col gap-4 p-4">
-        {parsed.hasComments ? (
-          <Callout className="my-4 max-w-2xl" title="Comments will be removed" variant="warning">
-            This policy contains comments. Saving a change made in the visual editor rewrites the
-            policy and drops them.
-          </Callout>
-        ) : null}
-        {render(parsed.policy)}
-      </div>
-    );
+    return <div className="p-4">{render(parsed.policy)}</div>;
   }
 
   return (

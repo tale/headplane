@@ -7,7 +7,7 @@ import { usersResource } from "~/server/headscale/live-store";
 import { ActionError, createAction } from "~/server/web/actions";
 import { type AuthService, isUserPrincipal } from "~/server/web/auth";
 import { Capabilities, Roles, type Role } from "~/server/web/roles";
-import { isValidGroupName, parsePolicy, serializePolicy, setUserGroups } from "~/utils/acl-policy";
+import { isValidGroupName, parsePolicy, patchPolicy, setUserGroups } from "~/utils/acl-policy";
 import { invalid, list, ok } from "~/utils/form";
 
 import { username } from "./schemas";
@@ -156,7 +156,11 @@ export const userAction = createAction({
 
         try {
           await api.policy.set(
-            serializePolicy(setUserGroups(parsed.policy, input.user_name, groups)),
+            patchPolicy(
+              policy,
+              setUserGroups(parsed.policy, input.user_name, groups),
+              parsed.policy,
+            ),
           );
         } catch (error) {
           // Headscale refuses policy writes in `file` mode. The UI hides group
