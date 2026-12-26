@@ -8,6 +8,8 @@ import { normalizeRegistrationKey } from "~/utils/register-key";
 
 import type { Route } from "./+types/machine";
 
+const OWNER_ACTIONS = ["rename", "delete", "expire"];
+
 export async function machineAction({ request, context }: Route.ActionArgs) {
   const auth = context.get(authContext);
   const getRequestApi = context.get(requestApiContext);
@@ -73,7 +75,8 @@ export async function machineAction({ request, context }: Route.ActionArgs) {
     });
   }
 
-  if (!auth.canManageNode(principal, node)) {
+  const access = auth.nodeAccess(principal, node);
+  if (access === "none" || (access === "owner" && !OWNER_ACTIONS.includes(action))) {
     throw data("You do not have permission to act on this machine", {
       status: 403,
     });

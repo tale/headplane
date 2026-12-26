@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { AuthService, Principal } from "~/server/web/auth";
-import { Capabilities } from "~/server/web/roles";
+import { Capabilities, type Role } from "~/server/web/roles";
 import type { Machine } from "~/types";
 
 import { createTestAuth } from "./create-auth";
@@ -415,15 +415,19 @@ describe("authorization", () => {
     expect(auth.can(apiKeyPrincipal, Capabilities.owner)).toBe(true);
   });
 
-  test("canManageNode() returns true when user owns the node (matching headscaleUserId)", () => {
-    expect(auth.canManageNode(oidcPrincipal, machine)).toBe(true);
-  });
+  test("nodeAccess() limits people to their own untagged machines", () => {
+    const as = (role: Role): Principal => ({
+      ...oidcPrincipal,
+      user: { ...oidcPrincipal.user, role },
+    });
+    const other = { ...machine, user: { id: "hs-other", name: "other", createdAt: "" } };
+    const tagged = { ...machine, tags: ["tag:prod"] };
 
-  test("canManageNode() returns false when user doesn't own the node and lacks write_machines", () => {
-    const otherMachine: Machine = {
-      ...machine,
-      user: { id: "hs-other", name: "other", createdAt: "" },
-    };
-    expect(auth.canManageNode(oidcPrincipal, otherMachine)).toBe(false);
+    expect(auth.nodeAccess(apiKeyPrincipal, other)).toBe("full");
+    expect(auth.nodeAccess(as("it_admin"), tagged)).toBe("full");
+    expect(auth.nodeAccess(as("viewer"), machine)).toBe("owner");
+    expect(auth.nodeAccess(as("viewer"), other)).toBe("none");
+    expect(auth.nodeAccess(as("viewer"), tagged)).toBe("none");
+    expect(auth.nodeAccess(as("member"), machine)).toBe("none");
   });
 });

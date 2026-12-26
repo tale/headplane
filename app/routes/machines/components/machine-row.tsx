@@ -10,6 +10,7 @@ import { ExpiryTag } from "~/components/tags/Expiry";
 import { HeadplaneAgentTag } from "~/components/tags/HeadplaneAgent";
 import { SubnetTag } from "~/components/tags/Subnet";
 import { TailscaleSSHTag } from "~/components/tags/TailscaleSSH";
+import type { NodeAccess } from "~/server/web/auth";
 import type { User } from "~/types";
 import cn from "~/utils/cn";
 import { copyToClipboard } from "~/utils/copy";
@@ -26,7 +27,7 @@ interface Props {
   users: User[];
   isAgent?: boolean;
   magic?: string;
-  isDisabled?: boolean;
+  access: NodeAccess;
   existingTags?: string[];
   policyTags?: string[];
   supportsNodeOwnerChange: boolean;
@@ -38,7 +39,7 @@ export default function MachineRow({
   users,
   isAgent,
   magic,
-  isDisabled,
+  access,
   existingTags,
   policyTags,
   supportsNodeOwnerChange,
@@ -149,7 +150,7 @@ export default function MachineRow({
         <MenuOptions
           existingTags={existingTags}
           policyTags={policyTags}
-          isDisabled={isDisabled}
+          access={access}
           magic={magic}
           node={node}
           users={users}

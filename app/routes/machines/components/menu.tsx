@@ -4,6 +4,7 @@ import { useSubmit } from "react-router";
 
 import Button from "~/components/button";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "~/components/menu";
+import type { NodeAccess } from "~/server/web/auth";
 import type { User } from "~/types";
 import cn from "~/utils/cn";
 import { isNoExpiry, type PopulatedNode } from "~/utils/node-info";
@@ -20,7 +21,7 @@ interface MenuProps {
   users: User[];
   magic?: string;
   isFullButton?: boolean;
-  isDisabled?: boolean;
+  access: NodeAccess;
   existingTags?: string[];
   policyTags?: string[];
   supportsNodeOwnerChange: boolean;
@@ -34,13 +35,14 @@ export default function MachineMenu({
   magic,
   users,
   isFullButton,
-  isDisabled,
+  access,
   existingTags,
   policyTags,
   supportsNodeOwnerChange,
   supportsDisablingKeyExpiry,
 }: MenuProps) {
   const submit = useSubmit();
+  const isFull = access === "full";
   const [modal, setModal] = useState<Modal>(null);
   const supportsTailscaleSSH = node.hostInfo?.sshHostKeys && node.hostInfo?.sshHostKeys.length > 0;
 
@@ -144,7 +146,7 @@ export default function MachineMenu({
           </Button>
         )
       ) : undefined}
-      <Menu disabled={isDisabled}>
+      <Menu disabled={access === "none"}>
         <MenuTrigger
           className={
             isFullButton
@@ -163,7 +165,7 @@ export default function MachineMenu({
         </MenuTrigger>
         <MenuContent>
           <MenuItem onClick={() => setModal("rename")}>Edit machine name</MenuItem>
-          {supportsDisablingKeyExpiry && (
+          {isFull && supportsDisablingKeyExpiry && (
             <MenuItem
               onClick={() =>
                 submit(
@@ -179,9 +181,9 @@ export default function MachineMenu({
               {isNoExpiry(node.expiry) ? "Enable" : "Disable"} key expiry
             </MenuItem>
           )}
-          <MenuItem onClick={() => setModal("routes")}>Edit route settings</MenuItem>
-          <MenuItem onClick={() => setModal("tags")}>Edit ACL tags</MenuItem>
-          {supportsNodeOwnerChange && (
+          {isFull && <MenuItem onClick={() => setModal("routes")}>Edit route settings</MenuItem>}
+          {isFull && <MenuItem onClick={() => setModal("tags")}>Edit ACL tags</MenuItem>}
+          {isFull && supportsNodeOwnerChange && (
             <MenuItem onClick={() => setModal("move")}>Change owner</MenuItem>
           )}
           <MenuSeparator />

@@ -92,6 +92,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     existingTags: sortAssignableTags(nodes, policy),
     // `undefined` keeps the tag dialog from flagging every tag as undeclared.
     policyTags: extractTagOwnerTags(policy),
+    access: auth.nodeAccess(principal, node),
     magic,
     node: enhancedNode,
     stats: stats?.[enhancedNode.nodeKey],
@@ -106,6 +107,7 @@ export const action = machineAction;
 
 export default function Page({
   loaderData: {
+    access,
     node,
     tags,
     users,
@@ -145,6 +147,7 @@ export default function Page({
           <StatusCircle className="h-4 w-4" isOnline={node.online} />
         </span>
         <MenuOptions
+          access={access}
           existingTags={existingTags}
           policyTags={policyTags}
           isFullButton
@@ -187,7 +190,7 @@ export default function Page({
             Learn More
           </Link>
         </p>
-        <Button onClick={() => setShowRouting(true)}>Review</Button>
+        {access === "full" && <Button onClick={() => setShowRouting(true)}>Review</Button>}
       </div>
       <Card
         className={cn(
@@ -214,13 +217,15 @@ export default function Page({
               </ul>
             )}
           </div>
-          <Button
-            className="mt-1.5 px-1.5 py-0.5"
-            onClick={() => setShowRouting(true)}
-            variant="ghost"
-          >
-            Edit
-          </Button>
+          {access === "full" && (
+            <Button
+              className="mt-1.5 px-1.5 py-0.5"
+              onClick={() => setShowRouting(true)}
+              variant="ghost"
+            >
+              Edit
+            </Button>
+          )}
         </div>
         <div>
           <span className="flex items-center gap-x-1 text-mist-600 dark:text-mist-300">
@@ -240,13 +245,15 @@ export default function Page({
               </ul>
             )}
           </div>
-          <Button
-            className="mt-1.5 px-1.5 py-0.5"
-            onClick={() => setShowRouting(true)}
-            variant="ghost"
-          >
-            Edit
-          </Button>
+          {access === "full" && (
+            <Button
+              className="mt-1.5 px-1.5 py-0.5"
+              onClick={() => setShowRouting(true)}
+              variant="ghost"
+            >
+              Edit
+            </Button>
+          )}
         </div>
         <div>
           <span className="flex items-center gap-x-1 text-mist-600 dark:text-mist-300">
@@ -270,13 +277,15 @@ export default function Page({
               </span>
             )}
           </div>
-          <Button
-            className="mt-1.5 px-1.5 py-0.5"
-            onClick={() => setShowRouting(true)}
-            variant="ghost"
-          >
-            Edit
-          </Button>
+          {access === "full" && (
+            <Button
+              className="mt-1.5 px-1.5 py-0.5"
+              onClick={() => setShowRouting(true)}
+              variant="ghost"
+            >
+              Edit
+            </Button>
+          )}
         </div>
       </Card>
       <h2 className="text-xl font-medium">Machine Details</h2>
