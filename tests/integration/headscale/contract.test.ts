@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { HeadscaleClient } from "~/server/headscale/api";
 import { headscaleErrorMessage } from "~/server/headscale/api/error-client";
 import type { Machine, User } from "~/types";
+import { apiKeyMatchesPrefix } from "~/utils/api-key";
+import { isNoExpiry } from "~/utils/node-info";
 
 import { createTailnet, type Tailnet } from "../../harness/tailnet";
 import { type HeadscaleVersion, testedVersions } from "../../harness/versions";
@@ -263,6 +265,32 @@ for (const version of testedVersions()) {
         : tailnet.server.apiKey.slice(0, 7);
 
       expect(keys.map((k) => k.prefix)).toContain(prefix);
+    });
+
+    test("API keys are created, expired and deleted by prefix", async () => {
+      // Disposable keys only; the server's key is never touched.
+      const prefixes = async (secret: string) =>
+        (await api.apiKeys.list()).filter((k) => apiKeyMatchesPrefix(secret, k.prefix));
+      const future = () => new Date(Date.now() + 86_400_000);
+
+      const expected = future();
+      const first = await api.apiKeys.create(expected);
+      const [created] = await prefixes(first);
+      expect(created?.expiration).toBeTruthy();
+      expect(new Date(created.expiration!).getTime()).toBeCloseTo(expected.getTime(), -3);
+
+      await api.apiKeys.expire(created.prefix);
+      const [expired] = await prefixes(first);
+      expect(isNoExpiry(expired.expiration)).toBe(false);
+      expect(new Date(expired.expiration!).getTime()).toBeLessThanOrEqual(Date.now());
+      expect(await rejection(tailnet.headscale.client(first).apiKeys.list())).toBe("Unauthorized");
+
+      const second = await api.apiKeys.create(future());
+      const [listed] = await prefixes(second);
+      expect(listed?.prefix).toBeTruthy();
+
+      await api.apiKeys.delete(listed.prefix);
+      expect(await prefixes(second)).toEqual([]);
     });
 
     describe("nodes", () => {
