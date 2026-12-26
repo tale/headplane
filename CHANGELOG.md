@@ -2,21 +2,21 @@
 
 ## Upgrading
 
-- Auditors and viewers can no longer change the tags, routes, key expiry or owner of their own machines. Give anyone who needs to a role that manages machines, such as IT admin.
+- Auditors and viewers can no longer change tags, routes, key expiry or the owner of their own machines. Anyone who needs to should have a role that manages machines, such as IT admin.
 
 ## Fixes
 
-- The agent reconnects after Headscale restarts when `headscale.url` is a plain `http://` address with a hostname, such as `http://headscale:8080`. Previously it kept retrying on port 443 until Headplane restarted, while machine details went stale and the agent page still showed it as healthy. A sync without a connection to Headscale now counts as failed (closes [#661](https://github.com/tale/headplane/issues/661)).
-- The session cookie is now `HttpOnly`, so scripts running on the page can't read it. For API key sign-ins the cookie carries the API key itself (closes [#694](https://github.com/tale/headplane/issues/694)).
-- Accounts created through single sign-on now record their first sign-in. Previously their last sign-in time stayed empty until they signed in again.
-- A tab left open after its session expires no longer causes a server error each time it retries live updates. The stream now answers 401, and the next page load goes to the sign-in page.
-- Changes to Headscale's settings keep working after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
-- Removing a DNS record no longer removes every other record with the same name and type. A domain can also have several records of the same type with different addresses (closes [#660](https://github.com/tale/headplane/issues/660)).
-- The auth keys page only shows people with self-service keys, like auditors and viewers, their own keys. Previously it sent every user's keys to anyone signed in, in full on Headscale 0.27, even when the page itself said they had no access.
-- Auditors and viewers can no longer create tagged auth keys, or expire someone else's key by submitting the form directly. A tag can grant a machine more access in the policy, so tagging a key now needs permission to create keys for anyone.
-- Auditors, viewers and members could change anything about their own machines by submitting the form directly, including tags, which can grant a machine more access in the policy. Now auditors and viewers can only rename, expire and remove their own machines, and members can't manage machines at all.
-- Changing someone's role can no longer make them an owner. Previously an admin or IT admin could make themselves one by submitting the form directly. Ownership only moves when the owner transfers it.
-- The machines pages no longer send the auth key a machine joined with to the browser. Previously anyone who could view machines could read it, in full on Headscale 0.27 and for keys created before 0.28.
+- Fixed admins and IT admins being able to make themselves owner.
+- Fixed the auth keys page sending every user's keys to anyone signed in.
+- Fixed the machines page sending the auth keys that each machine joined the tailnet with.
+- Auditors and viewers can no longer create tagged auth keys or expire other people's keys.
+- Auditors and viewers can now only rename, expire and remove their own machines. Members can't manage machines at all.
+- Session cookies are now `HttpOnly` (closes [#694](https://github.com/tale/headplane/issues/694)).
+- Fixed the agent not reconnecting after Headscale restarts when `headscale.url` uses plain `http://` (closes [#661](https://github.com/tale/headplane/issues/661)).
+- Fixed removing a DNS record also removing others with the same name and type (closes [#660](https://github.com/tale/headplane/issues/660)).
+- Fixed the Docker integration losing Headscale after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
+- Fixed server errors from tabs left open after their session expires.
+- Fixed the last sign-in time staying empty after a first SSO sign-in.
 
 ---
 
