@@ -91,8 +91,7 @@ export function stripJsonCommentsAndTrailingCommas(input: string): string {
   return scanHuJson(input).stripped;
 }
 
-// Strips comments and trailing commas, and reports whether the input carried
-// comments — a rewrite of the policy drops those, so callers warn first.
+// Strips comments and trailing commas for JSON.parse and reports whether the input had comments.
 export function scanHuJson(input: string): { stripped: string; hasComments: boolean } {
   let output = "";
   let hasComments = false;

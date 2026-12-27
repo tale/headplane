@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import ActionDialog from "~/components/action-dialog";
-import Callout from "~/components/callout";
 import Code from "~/components/code";
 import Link from "~/components/link";
 import TokenList from "~/components/token-list";
@@ -15,8 +14,6 @@ interface UserGroupsProps {
   displayName: string;
   groups: string[];
   availableGroups: string[];
-  // Whether the stored policy contains HuJSON comments, which saving drops.
-  policyHasComments?: boolean;
 }
 
 export default function UserGroups({
@@ -26,7 +23,6 @@ export default function UserGroups({
   displayName,
   groups,
   availableGroups,
-  policyHasComments,
 }: UserGroupsProps) {
   const [selected, setSelected] = useState([...groups]);
   const isUnchanged =
@@ -36,7 +32,7 @@ export default function UserGroups({
     <ActionDialog
       description={
         <>
-          Groups live in the ACL policy, so saving rewrites its <Code>groups</Code> section.{" "}
+          Saving updates group membership in the ACL policy's <Code>groups</Code> section.{" "}
           <Link external styled to="https://tailscale.com/kb/1018/acls">
             Docs
           </Link>
@@ -62,11 +58,6 @@ export default function UserGroups({
         validate={isValidGroupName}
         values={selected}
       />
-      {policyHasComments && (
-        <Callout variant="warning">
-          Your policy has comments. Saving here rewrites the policy and drops them.
-        </Callout>
-      )}
     </ActionDialog>
   );
 }

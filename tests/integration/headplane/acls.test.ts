@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { aclAction } from "~/routes/acls/acl-action";
 import { aclLoader } from "~/routes/acls/acl-loader";
+import { parsePolicy, patchPolicy } from "~/utils/acl-policy";
 
 import { createTailnet, type Tailnet } from "../../harness/tailnet";
 import { testedVersions } from "../../harness/versions";
@@ -47,6 +48,42 @@ describe("the ACL policy on a real tailnet", () => {
 
     await waitFor("db to lose web", async () => expect(await peers(db)).not.toContain("web"));
     expect(await peers(web)).not.toContain("db");
+  });
+
+  test("removing the last ACL rule keeps peers isolated instead of allowing all traffic", async () => {
+    const suffix = Date.now();
+    const userA = `iso-a-${suffix}`;
+    const userB = `iso-b-${suffix}`;
+    const hostA = `iso-web-${suffix}`;
+    const hostB = `iso-db-${suffix}`;
+    await tailnet.user(userA);
+    await tailnet.user(userB);
+    const nodeA = await tailnet.node({ name: hostA, user: userA });
+    const nodeB = await tailnet.node({ name: hostB, user: userB });
+
+    const peers = async (node: typeof nodeA) =>
+      Object.values(((await node.status()).Peer ?? {}) as Record<string, { HostName: string }>).map(
+        (peer) => peer.HostName,
+      );
+
+    const raw = `{\n  // only rule\n  "acls": [{ "action": "accept", "src": ["${userA}@"], "dst": ["${userB}@:*"] }]\n}`;
+    expect(statusOf(await save(raw))).toBe(200);
+    await waitFor("both nodes to see each other", async () => {
+      expect(await peers(nodeA)).toContain(hostB);
+      expect(await peers(nodeB)).toContain(hostA);
+    });
+
+    const parsed = parsePolicy(raw);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const emptied = patchPolicy(raw, { ...parsed.policy, acls: [] }, parsed.policy);
+    expect(emptied).toContain('"acls": []');
+    expect(emptied).toContain("// only rule");
+    expect(statusOf(await save(emptied))).toBe(200);
+
+    await waitFor("both nodes to lose each other", async () => {
+      expect(await peers(nodeA)).not.toContain(hostB);
+      expect(await peers(nodeB)).not.toContain(hostA);
+    });
   });
 
   test("a syntax error is reported where it is, keeping the old policy", async () => {
