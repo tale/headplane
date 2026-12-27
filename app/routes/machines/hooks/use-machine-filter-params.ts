@@ -21,9 +21,10 @@ export function useMachineFilterParams(): MachineFilterParams {
   const hasActiveFilters =
     filterUser !== null || filterTag !== null || filterStatus !== null || filterRoute !== null;
 
+  // Read from the window, since the router doesn't see `q` change while typing.
   const setParam = (key: string, value: string | null) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
+    setSearchParams(() => {
+      const next = new URLSearchParams(window.location.search);
       if (value === null) next.delete(key);
       else next.set(key, value);
       return next;
@@ -31,9 +32,9 @@ export function useMachineFilterParams(): MachineFilterParams {
   };
 
   const clearFilters = () => {
-    setSearchParams((prev) => {
+    setSearchParams(() => {
       const next = new URLSearchParams();
-      const q = prev.get("q");
+      const q = new URLSearchParams(window.location.search).get("q");
       if (q) next.set("q", q);
       return next;
     });

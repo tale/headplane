@@ -14,8 +14,7 @@ import { getUserDisplayName, sortUsersByDisplayName } from "~/utils/user";
 export interface NewMachineProps {
   server: string;
   users: User[];
-  isDisabled?: boolean;
-  disabledKeys?: string[];
+  canRegister: boolean;
 }
 
 export default function NewMachine(data: NewMachineProps) {
@@ -58,25 +57,19 @@ export default function NewMachine(data: NewMachineProps) {
           required
         />
       </ActionDialog>
-      <Menu disabled={data.isDisabled}>
+      <Menu>
         <MenuTrigger className="bg-ink text-ink-fg hover:bg-ink/90 h-8 gap-1.5 rounded-md px-3 text-sm font-medium">
           <Plus className="size-3.5" />
           Add machine
         </MenuTrigger>
         <MenuContent>
-          <MenuItem
-            disabled={data.disabledKeys?.includes("register")}
-            onClick={() => setIsRegisterOpen(true)}
-          >
+          <MenuItem disabled={!data.canRegister} onClick={() => setIsRegisterOpen(true)}>
             <div className="flex items-center gap-x-3">
               <Computer className="w-4" />
               Register machine key
             </div>
           </MenuItem>
-          <MenuItem
-            disabled={data.disabledKeys?.includes("pre-auth")}
-            onClick={() => navigate("/settings/auth-keys")}
-          >
+          <MenuItem onClick={() => navigate("/settings/auth-keys")}>
             <div className="flex items-center gap-x-3">
               <FileKey2 className="w-4" />
               Create auth key

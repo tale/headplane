@@ -10,7 +10,7 @@ UI/UX:
   - changed-files:
       - any-glob-to-any-file:
           - app/components/**
-          - app/layouts/**
+          - app/layout/**
           - app/root.tsx
           - app/tailwind.css
 

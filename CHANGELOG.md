@@ -14,6 +14,7 @@
 ## Changes
 
 - Opening `/` now redirects to Headplane instead of showing a blank 404 page (closes [#738](https://github.com/tale/headplane/issues/738)).
+- Auth keys can be created with **Never expires**, which sets the expiry to 1,000 years (closes [#630](https://github.com/tale/headplane/issues/630)).
 - The **Machines** page's Tag filter has a **(no tag)** option that lists the machines without a tag (closes [#739](https://github.com/tale/headplane/issues/739)).
 - Headplane can be served under a path other than `/admin` by setting `server.base_path`, without building it from source (closes [#637](https://github.com/tale/headplane/issues/637)).
 - Headplane has a new color palette built from its logo: warm greys, black primary buttons, and a muted blue that marks links, focus, and the current page. Dark mode now separates the page, menus, and dialogs by shade so overlays stand out, and secondary text is easier to read in both themes (via [#651](https://github.com/tale/headplane/issues/651)).
@@ -41,11 +42,14 @@
 - The **Rules** tab on the Access Control page can now edit grants and auto approvers. Grants set ports and protocols separately from the destination, can route traffic through tagged subnet routers or exit nodes with `via`, and keep app capabilities as written. Grants need Headscale 0.29 or newer. Auto approvers cover both subnet routes and exit nodes.
 - The Access Control file editor now formats HuJSON, preserves comments while formatting, and shows syntax errors before an invalid policy can be saved.
 - `oidc.manage_url` sets where the provider link on the **Users** page goes, for providers whose user management lives somewhere other than the issuer.
+- Everyone who can create auth keys now sees the **Settings** tab, and viewers and auditors can get there from **Add machine** (closes [#734](https://github.com/tale/headplane/issues/734)).
 
 ## Fixes
 
+- Searching the machines list no longer lags or drops letters while typing. Every keystroke used to reload the list from Headscale, which was slowest on large tailnets, and added a step to the browser's history (closes [#692](https://github.com/tale/headplane/issues/692)).
 - The agent no longer crashes when Headscale sends it a machine without an address, such as one whose stored address is outside Headscale's current prefixes. It skips that machine and keeps syncing the rest (closes [#728](https://github.com/tale/headplane/issues/728)).
 - The agent now trusts the same extra certificate authorities as Headplane, from `NODE_EXTRA_CA_CERTS` and `headscale.tls_cert_path`, so it can connect to a Headscale that uses a private CA. Public certificates stay trusted (closes [#706](https://github.com/tale/headplane/issues/706)).
+- The agent reconnects after Headscale restarts when `headscale.url` is a plain `http://` address with a hostname, such as `http://headscale:8080`. Previously it kept retrying on port 443 until Headplane restarted, while machine details went stale and the agent page still showed it as healthy. A sync without a connection to Headscale now counts as failed (closes [#661](https://github.com/tale/headplane/issues/661)).
 - A tab left open after its session expires no longer causes a server error each time it retries live updates. The stream now answers 401, and the next page load goes to the sign-in page.
 - An auth key that was just expired no longer stays listed as active, with its **Expire** button, when the browser's clock is a little behind the server's. Headplane now decides whether a key has expired on the server.
 - Headplane's agent and Browser SSH are now built with Go 1.27.3, which stops trusting a small set of intermediate certificates from a compromised certificate authority. The `ip-address` dependency is also updated to fix a denial of service from very long addresses.
@@ -62,6 +66,7 @@
 - Browser SSH correctly handles full-screen programs like `btop` and `htop` where it may have previously rendered layouts incorrectly.
 - A machine's page now requires permission to view machines, like the machines list. Previously anyone signed in could open it by its address.
 - The auth keys page only shows people with self-service keys (like auditors and viewers) their own keys. Previously it sent every user's keys to anyone signed in, in full on Headscale 0.27, even when the page itself said they had no access. Self-service users also can no longer create tag-only keys or expire someone else's key by submitting the form directly.
+- The machines pages no longer send the auth key a machine joined with to the browser. Previously anyone who could view machines could read it, in full on Headscale 0.27 and for keys created before 0.28.
 - Syncing the agent now requires permission to view machines, like the agent page itself. Previously anyone signed in could trigger a sync.
 - Enabling key expiry on a machine no longer signs it out on the spot. Its key now expires in 180 days, matching Tailscale. On Headscale 0.29, where machines added with an auth key start with key expiry off, this affected every machine the first time expiry was turned on.
 - Signing in ignores spaces and line breaks pasted around an API key. A key with stray characters inside it is reported as invalid instead of "Couldn't reach Headscale."
@@ -98,6 +103,28 @@
 - Accounts created through single sign-on now record their first sign-in. Previously their last sign-in time stayed empty until they signed in again.
 - The session cookie is now `HttpOnly`, so scripts running on the page can't read it. For API key sign-ins the cookie carries the API key itself (closes [#694](https://github.com/tale/headplane/issues/694)).
 - Removing a DNS record no longer removes every other record with the same name and type. A domain can also have several records of the same type with different addresses (closes [#660](https://github.com/tale/headplane/issues/660)).
+
+# 0.8.4 (December 26, 2026)
+
+## Upgrading
+
+- Auditors and viewers can no longer change tags, routes, key expiry or the owner of their own machines. Anyone who needs to should have a role that manages machines, such as IT admin.
+
+## Fixes
+
+- Fixed admins and IT admins being able to make themselves owner ([GHSA-j856-qcm2-p284](https://github.com/tale/headplane/security/advisories/GHSA-j856-qcm2-p284)).
+- Fixed the auth keys page sending every user's keys to anyone signed in ([GHSA-5pp7-gqm9-w3w9](https://github.com/tale/headplane/security/advisories/GHSA-5pp7-gqm9-w3w9)).
+- Fixed the machines page sending the auth keys that each machine joined the tailnet with ([GHSA-5pp7-gqm9-w3w9](https://github.com/tale/headplane/security/advisories/GHSA-5pp7-gqm9-w3w9)).
+- Auditors and viewers can no longer create tagged auth keys or expire other people's keys ([GHSA-mxj8-76rx-3rw7](https://github.com/tale/headplane/security/advisories/GHSA-mxj8-76rx-3rw7)).
+- Auditors and viewers can now only rename, expire and remove their own machines. Members can't manage machines at all ([GHSA-9gqw-6fr2-9c5q](https://github.com/tale/headplane/security/advisories/GHSA-9gqw-6fr2-9c5q)).
+- Session cookies are now `HttpOnly` (closes [#694](https://github.com/tale/headplane/issues/694)).
+- Fixed the agent not reconnecting after Headscale restarts when `headscale.url` uses plain `http://` (closes [#661](https://github.com/tale/headplane/issues/661)).
+- Fixed removing a DNS record also removing others with the same name and type (closes [#660](https://github.com/tale/headplane/issues/660)).
+- Fixed the Docker integration losing Headscale after Podman Quadlet recreates its container (closes [#680](https://github.com/tale/headplane/issues/680)).
+- Fixed server errors from tabs left open after their session expires.
+- Fixed the last sign-in time staying empty after a first SSO sign-in.
+
+---
 
 # 0.8.3 (December 12, 2026)
 

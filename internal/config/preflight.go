@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Checks to make sure all required environment variables are set.
@@ -37,17 +38,20 @@ func hasExistingState(workDir string) bool {
 }
 
 // Pings the Tailscale control server to make sure it's up and running
-func validateTSReady(config *Config) error {
+func CheckControl(config *Config) error {
 	testURL := config.TSControlURL
 	if strings.HasSuffix(testURL, "/") {
 		testURL = testURL[:len(testURL)-1]
 	}
 
 	testURL = fmt.Sprintf("%s/key?v=116", testURL)
-	resp, err := http.Get(testURL)
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Get(testURL)
 	if err != nil {
 		return fmt.Errorf("Failed to connect to TS control server: %s", err)
 	}
+
+	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("Failed to connect to TS control server: %s", resp.Status)

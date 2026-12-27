@@ -293,7 +293,10 @@ for (const version of testedVersions()) {
           expect.stringMatching(/^fd7a:115c:a1e0::/),
         ]);
         expect(node.expiry).toBe(canDisableExpiry ? null : "0001-01-01T00:00:00Z");
-        expect((await api.nodes.list()).map((n) => n.id)).toContain(id);
+
+        const listed = (await api.nodes.list()).find((n) => n.id === id)!;
+        expect(node.preAuthKey).toEqual({ ephemeral: false });
+        expect(listed.preAuthKey).toEqual({ ephemeral: false });
 
         await api.nodes.approveRoutes(id, ["10.0.0.0/24", "0.0.0.0/0", "::/0"]);
         expect((await api.nodes.get(id)).approvedRoutes).toEqual([
