@@ -175,7 +175,7 @@ export function composeListener(opts: ListenerOptions): RequestListener {
   return async (req, res) => {
     try {
       const url = URL.parse(req.url ?? "", "http://localhost");
-      if (url?.pathname === basename) {
+      if (url?.pathname === basename || url?.pathname === "/") {
         res.writeHead(302, { Location: `${basename}/${url.search}` });
         res.end();
         return;

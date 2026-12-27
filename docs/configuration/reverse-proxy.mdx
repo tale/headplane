@@ -98,7 +98,8 @@ without extra configuration.
 ## Separate domains
 
 Headplane and Headscale can also live on different domains, such as
-`headplane.example.com` and `headscale.example.com`. Everything works the same
+`headplane.example.com` and `headscale.example.com`. Opening `/` redirects to
+Headplane. Everything works the same
 except [Browser SSH](/features/ssh), which connects from the browser straight
 to Headscale. Its WebSocket connections aren't subject to CORS, but it first
 fetches Headscale's public key with a plain cross-origin request, so

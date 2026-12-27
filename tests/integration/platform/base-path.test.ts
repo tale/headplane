@@ -83,6 +83,9 @@ describe.each(["/admin", "/tools/web"])("the production build at %s", (prefix) =
     const bare = await fetch(`${origin}${prefix}?s=1`, { redirect: "manual" });
     expect(bare.headers.get("location")).toBe(`${prefix}/?s=1`);
 
+    const root = await fetch(`${origin}/?s=1`, { redirect: "manual" });
+    expect(root.headers.get("location")).toBe(`${prefix}/?s=1`);
+
     const html = await (await fetch(`${origin}${prefix}/login`)).text();
     expect(html).toContain(`"basename":"${prefix}"`);
     expect(html).toContain(`href="${prefix}/favicon.svg"`);
