@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { useFetcher } from "react-router";
 
 import Button from "~/components/button";
@@ -10,31 +10,66 @@ import { type Direction, moveItem } from "../reorder";
 
 type Scope = Record<string, string>;
 
+interface ReorderConfig<T> {
+  // The submitted fields that identify the item, such as a record's name,
+  // type and value.
+  fields: (item: T) => Record<string, string>;
+  label: (item: T) => string;
+}
+
+export interface ReorderHandle<T> {
+  order: (list: T[], scope?: Scope) => T[];
+  controls: (list: T[], index: number, scope?: Scope) => ReactElement;
+  error: string | undefined;
+}
+
 /**
  * Optimistic up/down reordering for one or more lists that share an intent.
- * `field` names the moved item in the submit; `scope` holds the extra fields
- * that tell lists apart, such as the split DNS domain.
+ * Pass `field` for a list of strings, or `config` for a list of objects,
+ * describing how to submit and name an item. `scope` holds extra fields that
+ * tell lists apart, such as the split DNS domain.
  */
-export function useReorder(intent: string, field: string) {
+export function useReorder(intent: string, field: string): ReorderHandle<string>;
+export function useReorder<T>(intent: string, config: ReorderConfig<T>): ReorderHandle<T>;
+export function useReorder<T>(
+  intent: string,
+  fieldOrConfig: string | ReorderConfig<T>,
+): ReorderHandle<T> {
   const fetcher = useFetcher<ActionResult>();
   const [focusTarget, setFocusTarget] = useState<{ id: string; direction: Direction }>();
   const pending = fetcher.formData;
+
+  const fieldsOf = (item: T): Record<string, string> =>
+    typeof fieldOrConfig === "string"
+      ? { [fieldOrConfig]: item as string }
+      : fieldOrConfig.fields(item);
+  const labelOf = (item: T): string =>
+    typeof fieldOrConfig === "string" ? (item as string) : fieldOrConfig.label(item);
+  const itemId = (item: T, scope: Scope) => idOf(fieldsOf(item), scope);
 
   function isPendingFor(scope: Scope) {
     return Object.entries(scope).every(([key, value]) => (pending?.get(key) ?? "") === value);
   }
 
-  function order(list: string[], scope: Scope = {}) {
+  function order(list: T[], scope: Scope = {}) {
     if (!pending || !isPendingFor(scope)) {
       return list;
     }
 
-    return moveItem(list, String(pending.get(field)), pending.get("direction") as Direction);
+    // A submit for an item that's since gone leaves the list alone.
+    const index = list.findIndex((item) =>
+      Object.entries(fieldsOf(item)).every(([key, value]) => pending.get(key) === value),
+    );
+    return moveItem(list, index, pending.get("direction") as Direction);
   }
 
-  function move(item: string, direction: Direction, scope: Scope) {
-    setFocusTarget({ id: idOf(item, scope), direction });
-    fetcher.submit({ intent, [field]: item, direction, ...scope }, { method: "POST" });
+  function move(item: T, direction: Direction, scope: Scope) {
+    if (fetcher.state !== "idle") {
+      return;
+    }
+
+    setFocusTarget({ id: itemId(item, scope), direction });
+    fetcher.submit({ intent, ...fieldsOf(item), direction, ...scope }, { method: "POST" });
   }
 
   // Moving a row in the DOM drops focus, so the moved row's arrow takes it
@@ -50,10 +85,11 @@ export function useReorder(intent: string, field: string) {
     return wanted === direction ? (el: HTMLButtonElement | null) => el?.focus() : undefined;
   }
 
-  function controls(list: string[], index: number, scope: Scope = {}) {
+  function controls(list: T[], index: number, scope: Scope = {}): ReactElement {
     const item = list[index];
-    const id = idOf(item, scope);
+    const id = itemId(item, scope);
     const isEdge = (dir: Direction) => (dir === "up" ? index === 0 : index === list.length - 1);
+    const label = labelOf(item);
 
     return (
       <div
@@ -64,7 +100,7 @@ export function useReorder(intent: string, field: string) {
         )}
       >
         <Button
-          aria-label={`Move ${item} up`}
+          aria-label={`Move ${label} up`}
           disabled={isEdge("up")}
           onClick={() => move(item, "up", scope)}
           onFocus={() => setFocusTarget(undefined)}
@@ -75,7 +111,7 @@ export function useReorder(intent: string, field: string) {
           <ArrowUp className="size-4" />
         </Button>
         <Button
-          aria-label={`Move ${item} down`}
+          aria-label={`Move ${label} down`}
           disabled={isEdge("down")}
           onClick={() => move(item, "down", scope)}
           onFocus={() => setFocusTarget(undefined)}
@@ -97,6 +133,8 @@ export function useReorder(intent: string, field: string) {
   };
 }
 
-function idOf(item: string, scope: Scope) {
-  return JSON.stringify([item, scope]);
+function idOf(fields: Record<string, string>, scope: Scope) {
+  const sort = (entries: Record<string, string>) =>
+    Object.entries(entries).sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([sort(fields), sort(scope)]);
 }

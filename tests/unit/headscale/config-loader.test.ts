@@ -149,6 +149,13 @@ describe("Headscale config loader", () => {
     expect(parse(await readFile(path, "utf8")).dns.extra_records).toEqual([
       { name: "yaml", type: "A", value: "2.2.2.2" },
     ]);
+
+    // Reordering writes the whole list back in its new order.
+    const [first, second] = config.dnsRecords();
+    await config.patchDNS([second, first]);
+
+    expect(JSON.parse(await readFile(recordsPath, "utf8"))).toEqual([second, first]);
+    expect(config.dnsRecords()).toEqual([second, first]);
   });
 
   test("leaves inline YAML records read-only", async () => {
@@ -170,6 +177,9 @@ describe("Headscale config loader", () => {
 
     await expect(config.addDNS({ name: "new", type: "A", value: "3.3.3.3" })).rejects.toThrow();
     await expect(config.removeDNS({ name: "yaml", type: "A", value: "" })).rejects.toThrow();
+    await expect(
+      config.patchDNS([{ name: "yaml", type: "A", value: "2.2.2.2" }]),
+    ).rejects.toThrow();
 
     expect(await readFile(path, "utf8")).toBe(yaml);
   });

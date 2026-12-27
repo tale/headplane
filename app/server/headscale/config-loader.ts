@@ -151,6 +151,7 @@ interface HeadscaleConfig {
   patch: (patches: PatchConfig[]) => Promise<void>;
   addDNS: (record: DNSRecord) => Promise<void>;
   removeDNS: (record: DNSRecord) => Promise<void>;
+  patchDNS: (records: DNSRecord[]) => Promise<void>;
 }
 
 function createHeadscaleConfig(
@@ -181,6 +182,7 @@ function createHeadscaleConfig(
     patch: (patches) => patchHeadscaleConfig(state, patches),
     addDNS: (record) => addDNS(state, record),
     removeDNS: (record) => removeDNS(state, record),
+    patchDNS: (records) => patchDNS(state, records),
   };
 }
 
@@ -315,6 +317,15 @@ async function removeDNS(config: HeadscaleConfigState, record: DNSRecord) {
   }
 
   const records = config.dns.r.filter((i) => !isSameRecord(i, record));
+  await config.dns.patch(records);
+}
+
+// Writes the records as given, so the caller controls their order.
+async function patchDNS(config: HeadscaleConfigState, records: DNSRecord[]) {
+  if (!config.dns?.writable()) {
+    throw new Error("DNS records are only writable through dns.extra_records_path");
+  }
+
   await config.dns.patch(records);
 }
 
