@@ -4,6 +4,7 @@ import { TableCell } from "~/components/table";
 import type { Role } from "~/server/web/roles";
 import cn from "~/utils/cn";
 import { formatTimeDelta } from "~/utils/time";
+import { useDateTime } from "~/utils/use-date-time";
 
 import type { HeadplaneUserData } from "../overview";
 import MachinesSeen from "./machines-seen";
@@ -35,6 +36,7 @@ export default function HeadplaneUserRow({
       ? user.linkedHeadscaleUser.name
       : undefined;
   const displayEmail = user.linkedHeadscaleUser?.email ?? user.email;
+  const { formatDateTime } = useDateTime();
 
   return (
     <tr className="group">
@@ -61,7 +63,7 @@ export default function HeadplaneUserRow({
       </TableCell>
       <TableCell className="text-muted whitespace-nowrap">
         {user.lastLoginAt ? (
-          <span suppressHydrationWarning title={new Date(user.lastLoginAt).toLocaleString()}>
+          <span suppressHydrationWarning title={formatDateTime(new Date(user.lastLoginAt))}>
             {formatTimeDelta(new Date(user.lastLoginAt))}
           </span>
         ) : (
