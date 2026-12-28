@@ -117,3 +117,12 @@ Members can't manage machines at all, linked or not.
 
 Auth keys that auditors and viewers create for themselves can't carry tags,
 since a tag would give the machine that tag's access in the policy.
+
+### Removing accounts
+
+Deleting a Headscale user from the **Users** page deletes the Headplane account
+linked to it too, and signs it out. Only the owner is spared and just unlinked.
+
+An account with no Headscale user behind it can be deleted on its own, from the
+menu on its row. This removes only the Headplane account and signs it out; the
+account at the identity provider stays.
