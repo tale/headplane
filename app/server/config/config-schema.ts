@@ -31,7 +31,8 @@ function normalizeStringArray(values: string[]): string[] {
   return normalized;
 }
 
-const assignableRole = '"admin" | "network_admin" | "it_admin" | "auditor" | "viewer" | "member"';
+const assignableRole =
+  '"admin" | "network_admin" | "it_admin" | "auditor" | "viewer" | "user" | "member"';
 
 // Segments of unreserved URL characters, no "." or "..", no trailing slash.
 const basePath = type(/^(\/(?!\.\.?(\/|$))[\w.~-]+)+$/).describe(

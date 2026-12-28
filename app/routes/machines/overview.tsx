@@ -1,6 +1,6 @@
 import { Info } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { data, useLocation, useSearchParams } from "react-router";
 
 import Code from "~/components/code";
 import Link from "~/components/link";
@@ -26,6 +26,8 @@ import {
 } from "~/server/context";
 import { nodesResource, usersResource } from "~/server/headscale/live-store";
 import { latestTailscaleVersion } from "~/server/tailscale-release";
+import { isUserPrincipal } from "~/server/web/auth";
+import { autoLink } from "~/server/web/link";
 import { Capabilities } from "~/server/web/roles";
 import {
   extractTagOwnerTags,
@@ -52,7 +54,25 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const headscaleConfig = context.get(headscaleConfigContext);
   const headscaleLiveStore = context.get(headscaleLiveStoreContext);
 
-  const principal = await auth.requireCapability(request, Capabilities.read_machines);
+  const principal = await auth.require(request);
+  if (
+    !auth.can(principal, Capabilities.read_machines) &&
+    !auth.can(principal, Capabilities.read_own_machines)
+  ) {
+    throw data("You don't have permission to view this page. Ask your administrator for access.", {
+      status: 403,
+    });
+  }
+
+  // The home page sends the `user` role here before its first device exists,
+  // so the retry has to run here for the machine to show up once it registers.
+  if (
+    isUserPrincipal(principal) &&
+    !principal.user.headscaleUserId &&
+    !auth.can(principal, Capabilities.read_machines)
+  ) {
+    principal.user.headscaleUserId = await autoLink({ request, context }, principal);
+  }
 
   const writablePermission = auth.can(principal, Capabilities.write_machines);
 
@@ -61,8 +81,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     headscaleLiveStore.get(nodesResource, api),
     headscaleLiveStore.get(usersResource, api),
   ]);
-  const nodes = nodesSnap.data;
-  const users = usersSnap.data;
+  // The `user` role only sees the machines of its linked Headscale user.
+  const nodes = auth.visibleNodes(principal, nodesSnap.data);
+  const users = auth.can(principal, Capabilities.read_users)
+    ? usersSnap.data
+    : usersSnap.data.filter(
+        (user) => isUserPrincipal(principal) && user.id === principal.user.headscaleUserId,
+      );
 
   const magic = headscaleConfig.getMagicDNSBaseDomain();
 

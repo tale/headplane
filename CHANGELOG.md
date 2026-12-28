@@ -43,6 +43,7 @@
 - The Access Control file editor now formats HuJSON, preserves comments while formatting, and shows syntax errors before an invalid policy can be saved.
 - `oidc.manage_url` sets where the provider link on the **Users** page goes, for providers whose user management lives somewhere other than the issuer.
 - Everyone who can create auth keys now sees the **Settings** tab, and viewers and auditors can get there from **Add machine** (closes [#734](https://github.com/tale/headplane/issues/734)).
+- A new `user` role is for people who manage only their own machines and auth keys.
 
 ## Fixes
 

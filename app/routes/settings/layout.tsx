@@ -13,6 +13,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const headscaleConfig = context.get(headscaleConfigContext);
 
   return {
+    hasAgent: auth.can(principal, Capabilities.read_machines),
     hasRestrictions:
       auth.can(principal, Capabilities.read_feature) &&
       headscaleConfig.writable() &&
@@ -26,7 +27,7 @@ export default function Layout({ loaderData }: Route.ComponentProps) {
     ...(loaderData.hasRestrictions
       ? [{ to: "/settings/restrictions", label: "Sign-in restrictions" }]
       : []),
-    { to: "/settings/agent", label: "Agent" },
+    ...(loaderData.hasAgent ? [{ to: "/settings/agent", label: "Agent" }] : []),
   ];
 
   return (
