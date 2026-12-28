@@ -10,6 +10,7 @@
 - Headplane's single sign-on now applies Headscale's `oidc.allowed_domains`, `oidc.allowed_groups` and `oidc.allowed_users` whenever Headplane can read Headscale's config. Check that everyone who signs in to Headplane passes them. With `allowed_groups`, add `groups` to Headplane's `oidc.scope` if the provider only sends that claim when asked, or nobody but the owner gets in.
 - Auditors and viewers can no longer change the tags, routes, key expiry or owner of their own machines. Give anyone who needs to a role that manages machines, such as IT admin.
 - With `oidc.disable_api_key_login`, API keys are refused while single sign-on works. Anyone who still signs in with an API key needs an SSO account instead.
+- With `oidc.role_claim` set, the first person to sign in no longer becomes the owner, so a new installation has no owner account and ownership can't be transferred. Roles come from the identity provider alone, and every Headplane in front of the same Headscale gives a person the same role.
 
 ## Changes
 
