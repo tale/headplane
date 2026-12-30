@@ -111,15 +111,29 @@ describe("machines on a real tailnet", () => {
     });
   });
 
-  test("a deleted machine is gone and its node is signed out", async () => {
+  test("removing a machine from a filtered list signs it out without navigating away", async () => {
     const node = await tailnet.node({ name: "retired", user: "alice@" });
 
-    const result = await machine({ intent: "delete", node_id: node.id });
-    expect((result as Response).headers.get("Location")).toBe("/machines");
+    const result = await app.call(machineAction, "/machines", {
+      as: owner,
+      search: "?status=online&q=ret",
+      form: { intent: "delete", node_id: node.id },
+    });
+    expect(result).toMatchObject({ ok: true });
     expect((await tailnet.api.nodes.list()).map((n) => n.id)).not.toContain(node.id);
     await waitFor("the node to be signed out", async () => {
       expect((await node.status()).BackendState).toBe("NeedsLogin");
     });
+  });
+
+  test("removing a machine from its detail page returns to the list", async () => {
+    const node = await tailnet.node({ name: "retired-detail", user: "alice@" });
+    const result = await app.call(machineAction, `/machines/${node.id}`, {
+      as: owner,
+      params: { id: node.id },
+      form: { intent: "delete", node_id: node.id },
+    });
+    expect((result as Response).headers.get("Location")).toBe("/machines");
   });
 
   test("an expired machine is signed out", async () => {

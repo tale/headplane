@@ -183,7 +183,7 @@ describe("route permissions", () => {
 
     expect(await act("rename")).toBe(200);
     expect(await act("expire")).toBe(200);
-    expect(await act("delete")).toBe(302);
+    expect(await act("delete")).toBe(200);
   });
 
   test("a tagged machine isn't managed by the user who registered it", async () => {

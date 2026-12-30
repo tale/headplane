@@ -20,7 +20,7 @@ const nodeId = v.pipe(v.string(), v.minLength(1));
 const toggle = v.picklist(["true", "false"]);
 
 export const machineAction = createAction({
-  async setup({ request, context }) {
+  async setup({ request, context, params }) {
     const { principal, api } = await context.get(requestApiContext)(request);
     const auth = context.get(authContext);
     const liveStore = context.get(headscaleLiveStoreContext);
@@ -48,6 +48,7 @@ export const machineAction = createAction({
       api,
       capabilities,
       requireNode,
+      isDetailPage: params.id !== undefined,
       refresh: () => liveStore.refresh(nodesResource, api),
     };
   },
@@ -83,11 +84,11 @@ export const machineAction = createAction({
     },
     delete: {
       fields: { node_id: nodeId },
-      async handler(input, { api, requireNode, refresh }) {
+      async handler(input, { api, requireNode, refresh, isDetailPage }) {
         const node = await requireNode(input.node_id);
         await api.nodes.delete(node.id);
         await refresh();
-        return redirect("/machines");
+        return isDetailPage ? redirect("/machines") : ok("Machine removed");
       },
     },
     expire: {
