@@ -103,6 +103,7 @@
 - Accounts created through single sign-on now record their first sign-in. Previously their last sign-in time stayed empty until they signed in again.
 - The session cookie is now `HttpOnly`, so scripts running on the page can't read it. For API key sign-ins the cookie carries the API key itself (closes [#694](https://github.com/tale/headplane/issues/694)).
 - Removing a DNS record no longer removes every other record with the same name and type. A domain can also have several records of the same type with different addresses (closes [#660](https://github.com/tale/headplane/issues/660)).
+- A numeric `HEADPLANE_OIDC__CLIENT_ID`, such as the ones Zitadel issues, no longer stops Headplane from starting. Any text setting set through an environment variable now keeps its value as written, even when it looks like a number or a boolean (closes [#757](https://github.com/tale/headplane/issues/757)).
 
 # 0.8.4 (December 26, 2026)
 
