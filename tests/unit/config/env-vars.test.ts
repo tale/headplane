@@ -22,6 +22,20 @@ describe("Configuration environment variable handling", () => {
     expect(config?.integration?.agent?.enabled).toBe(true);
   });
 
+  test("keeps text settings as written when they look like numbers or booleans", async () => {
+    process.env.HEADPLANE_HEADSCALE__URL = "http://localhost:8080";
+    process.env.HEADPLANE_SERVER__COOKIE_SECRET = "12345678901234567890123456789012";
+    process.env.HEADPLANE_OIDC__ISSUER = "https://accounts.google.com";
+    // Larger than Number.MAX_SAFE_INTEGER, so a round trip through a number changes it.
+    process.env.HEADPLANE_OIDC__CLIENT_ID = "405881243872329731";
+    process.env.HEADPLANE_OIDC__CLIENT_SECRET = "true";
+
+    const config = await loadConfig("./non-existent-path.yaml");
+    expect(config.server.cookie_secret).toBe("12345678901234567890123456789012");
+    expect(config.oidc?.client_id).toBe("405881243872329731");
+    expect(config.oidc?.client_secret).toBe("true");
+  });
+
   test("should not load env vars without the HEADPLANE_ prefix", async () => {
     process.env.HEADPLANE_HEADSCALE__URL = "http://localhost:8080";
     process.env.OTHER_PREFIX_OIDC__CLIENT_ID = "should-not-be-loaded";

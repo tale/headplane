@@ -32,8 +32,11 @@ uppercase it and prefix it with `HEADPLANE_`:
 | `server.port`        | `HEADPLANE_SERVER__PORT`        |
 | `oidc.client_secret` | `HEADPLANE_OIDC__CLIENT_SECRET` |
 
-`true`, `false` and numbers are converted to their types. If no config file
-exists at all, Headplane runs on environment variables alone.
+`true`, `false` and numbers are converted for options that take them. Options
+that take text keep the value as written, so a numeric client ID needs no
+quotes. In Compose's list syntax, quotes around a value become part of it.
+
+If no config file exists at all, Headplane runs on environment variables alone.
 
 :::note
 Older versions only read these when `HEADPLANE_LOAD_ENV_OVERRIDES` was set, and

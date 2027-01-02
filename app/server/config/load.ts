@@ -106,9 +106,8 @@ export async function loadConfigEnv() {
       continue;
     }
 
-    const parsedValue = parseEnvValue(value);
-    const configKey = key.slice("HEADPLANE_".length).toLowerCase();
-    deepSet(rawConfig, configKey.split("__"), parsedValue);
+    const configPath = key.slice("HEADPLANE_".length).toLowerCase().split("__");
+    deepSet(rawConfig, configPath, coerceEnvValue(configPath, value));
   }
 
   const config = partialHeadplaneConfig(rawConfig);
@@ -169,6 +168,22 @@ function deepSet(obj: { [key: string]: unknown }, path: string[], value: unknown
   }
 
   current[path[path.length - 1]] = value;
+}
+
+/**
+ * Converts an environment variable to a boolean or number only when the setting
+ * at `path` accepts one, so text settings such as `oidc.client_id` keep the
+ * value as written.
+ */
+function coerceEnvValue(path: string[], value: string): unknown {
+  const parsed = parseEnvValue(value);
+  if (typeof parsed !== "boolean" && typeof parsed !== "number") {
+    return parsed;
+  }
+
+  const probe: Record<string, unknown> = {};
+  deepSet(probe, path, parsed);
+  return partialHeadplaneConfig(probe) instanceof type.errors ? value : parsed;
 }
 
 /**
