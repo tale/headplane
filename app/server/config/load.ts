@@ -181,8 +181,10 @@ function coerceEnvValue(path: string[], value: string): unknown {
     return parsed;
   }
 
+  // Probe with a plain sample, so the setting's type decides rather than this
+  // value: a fractional port is still reported as a number.
   const probe: Record<string, unknown> = {};
-  deepSet(probe, path, parsed);
+  deepSet(probe, path, typeof parsed === "number" ? 0 : false);
   return partialHeadplaneConfig(probe) instanceof type.errors ? value : parsed;
 }
 

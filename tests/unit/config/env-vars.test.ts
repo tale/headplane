@@ -36,6 +36,12 @@ describe("Configuration environment variable handling", () => {
     expect(config.oidc?.client_secret).toBe("true");
   });
 
+  test("reports an invalid number as a number, not as text", async () => {
+    process.env.HEADPLANE_SERVER__PORT = "3000.5";
+
+    await expect(loadConfigEnv()).rejects.toThrow("server.port must be an integer");
+  });
+
   test("should not load env vars without the HEADPLANE_ prefix", async () => {
     process.env.HEADPLANE_HEADSCALE__URL = "http://localhost:8080";
     process.env.OTHER_PREFIX_OIDC__CLIENT_ID = "should-not-be-loaded";
